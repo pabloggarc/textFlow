@@ -41,10 +41,12 @@ HF_HUB_PIN = "huggingface_hub==2.1.1"
 
 # Sólo modelos de fichero local. Los endpoint-resolved viven en
 # ENDPOINT_RESOLVED (documentación, no descargables).
+WHISPER_REPO = "dropbox-dash/faster-whisper-large-v3-turbo"
+
 CATALOG = {
     "gliner": "Entidades GLiNER — pesos urchade/gliner_small-v2.1 (~583MB) y "
     "backbone deberta-v3-small (~274MB); ifs planos montados desde assets vendidos",
-    "whisper": "Audio faster-whisper-large-v2 — Systran/faster-whisper-large-v2 (~3GB)",
+    "whisper": f"Audio faster-whisper-large-v3-turbo — {WHISPER_REPO} (~1.6GB)",
     "docling": "Artefactos del docling-serve ~900MB (vía docker desde imagen)",
 }
 
@@ -73,8 +75,8 @@ HF_JOBS = {
         "required": ["gliner_config.json", "pytorch_model.bin"],
     },
     "whisper": {
-        "repo": "Systran/faster-whisper-large-v2",
-        "required": ["config.json", "model.bin", "tokenizer.json", "vocabulary.txt"],
+        "repo": WHISPER_REPO,
+        "required": ["config.json", "model.bin", "preprocessor_config.json", "tokenizer.json", "vocabulary.json"],
     },
 }
 
@@ -296,7 +298,7 @@ def seed_whisper() -> None:
     huggingface_hub 2.x guarda blobs grandes en shards compartidos fuera del
     dir por-modelo; copia el árbol y trae cada shard colgado.
     """
-    repo = "Systran/faster-whisper-large-v2"
+    repo = WHISPER_REPO
     hub_dir = HF_CACHE_DIR / "hub" / f"models--{repo.replace('/', '--')}"
     if not hub_dir.is_dir():
         sys.exit(f"Snapshot de {repo} ausente. Ejecuta make setup-models.")

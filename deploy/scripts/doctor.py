@@ -126,7 +126,7 @@ def check_staging(staging: Path) -> list[str]:
     missing = [f for f in DEBERTA_FILES if not (db / f).is_file()]
     if missing:
         problems.append(f"deberta-v3-small incompleto (falta {', '.join(missing)})")
-    wh_bin = (staging / "whisper" / "models--Systran--faster-whisper-large-v2"
+    wh_bin = (staging / "whisper" / "models--dropbox-dash--faster-whisper-large-v3-turbo"
               / "snapshots").glob("*/model.bin")
     if not next(wh_bin, None):
         problems.append("whisper: sin model.bin en models/whisper (warn: solo audio)")

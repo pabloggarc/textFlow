@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 DEVICE = os.getenv("DEVICE", "cpu")
 COMPUTE_TYPE = os.getenv("COMPUTE_TYPE", "int8")
-MODEL_SIZE = os.getenv("MODEL_SIZE", "large-v2")
+MODEL_SIZE = os.getenv("MODEL_SIZE", "dropbox-dash/faster-whisper-large-v3-turbo")
 MODEL_PATH = os.getenv("MODEL_PATH", "/models")
 
 app = FastAPI(title="textFlow Whisper", version="1.0.0")

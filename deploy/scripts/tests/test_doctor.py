@@ -94,6 +94,14 @@ def test_staging_ok_when_local_models_complete(tmp_path):
     assert "deberta-v3-small incompleto" not in " ".join(problems)
 
 
+def test_staging_finds_default_whisper_model(tmp_path):
+    snap = tmp_path / "whisper" / "models--dropbox-dash--faster-whisper-large-v3-turbo" / "snapshots" / "aaaa"
+    snap.mkdir(parents=True)
+    (snap / "model.bin").write_text("x")
+    problems = check_staging(tmp_path)
+    assert "whisper" not in " ".join(problems)
+
+
 def test_staging_warns_for_whisper_and_docling(tmp_path):
     gl = tmp_path / "gliner-small-v2.1"; gl.mkdir()
     (gl / "pytorch_model.bin").write_text("x")

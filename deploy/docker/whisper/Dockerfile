@@ -3,7 +3,7 @@ FROM python:3.10-slim
 ENV PYTHONUNBUFFERED=1 \
     DEVICE=cpu \
     COMPUTE_TYPE=int8 \
-    MODEL_SIZE=large-v2 \
+    MODEL_SIZE=dropbox-dash/faster-whisper-large-v3-turbo \
     PORT=8080 \
     MODEL_PATH=/models
 
