@@ -154,6 +154,34 @@ class TestWhisperClientPool:
                     filename="test.mp3",
                 )
 
+    def test_read_timeout_is_not_retried(self, mocker):
+        """Test a read timeout fails at once: the service is still transcribing and a retry would repeat the work."""
+        mock_post = mocker.patch("requests.post", side_effect=requests.exceptions.ReadTimeout("read timed out"))
+
+        with patch.dict("os.environ", {"WHISPER_URLS": "http://whisper-1:8080", "WHISPER_MAX_RETRIES": "3"}):
+            client = WhisperClientPool()
+            with pytest.raises(WhisperServiceError):
+                client.transcribe(audio_bytes=b"audio", filename="test.mp3")
+
+        assert mock_post.call_count == 1
+
+    def test_connection_error_is_retried(self, mocker):
+        """Test a connection error is still retried."""
+        mock_success = MagicMock()
+        mock_success.status_code = 200
+        mock_success.json.return_value = {"text": "ok", "language": "es", "duration": 1.0}
+        mock_post = mocker.patch(
+            "requests.post", side_effect=[requests.exceptions.ConnectionError("refused"), mock_success]
+        )
+        mocker.patch("time.sleep")
+
+        with patch.dict("os.environ", {"WHISPER_URLS": "http://whisper-1:8080", "WHISPER_MAX_RETRIES": "3"}):
+            client = WhisperClientPool()
+            result = client.transcribe(audio_bytes=b"audio", filename="test.mp3")
+
+        assert result.text == "ok"
+        assert mock_post.call_count == 2
+
     def test_transcribe_no_segments(self, mocker):
         """Test fallback to simple chunking when no segments."""
         mock_response = MagicMock()

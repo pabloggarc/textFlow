@@ -15,6 +15,7 @@ class WhisperClientPool:
     Reads WHISPER_URLS env var (comma-separated).
     Thread-safe round-robin selection with automatic failover to next URL on error.
     Retries up to MAX_RETRIES=3 with exponential backoff before failing.
+    A read timeout is not retried: the service is still transcribing and a retry would repeat the work.
     """
 
     def __init__(self):
@@ -57,6 +58,8 @@ class WhisperClientPool:
             url = self._next_url()
             try:
                 return self._transcribe_custom(url, audio_bytes, filename, language, diarize)
+            except requests.exceptions.ReadTimeout as e:
+                raise WhisperServiceError(f"Whisper did not answer within {self._timeout}s: {e}")
             except requests.exceptions.RequestException as e:
                 backoff = min(2 ** attempt, 30)
                 if attempt < self._max_retries - 1:
