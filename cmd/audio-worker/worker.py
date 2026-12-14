@@ -24,6 +24,7 @@ from pkg.worker_common.security import validate_upload_path
 QUEUE_NAME = os.getenv("AUDIO_QUEUE", "audio")
 METRICS_PORT = int(os.getenv("METRICS_PORT", "8005"))
 MAX_AUDIO_SIZE_MB = int(os.getenv("MAX_AUDIO_SIZE_MB", "500"))
+AUDIO_CHUNK_MAX_CHARS = int(os.getenv("AUDIO_CHUNK_MAX_CHARS", "1500"))
 UPLOAD_PATH = os.getenv("UPLOAD_PATH", "/app/data/uploads")
 
 
@@ -35,7 +36,7 @@ class AudioWorker(BaseAsyncWorker):
             metrics_port=METRICS_PORT,
         )
         self.whisper_pool = WhisperClientPool()
-        self.chunker = SegmentChunker()
+        self.chunker = SegmentChunker(max_chars=AUDIO_CHUNK_MAX_CHARS)
         self.pipeline = PipelineDefinition.load()
 
     async def _dispatch_inferences(self, job_id: str, chunks: list) -> int:
