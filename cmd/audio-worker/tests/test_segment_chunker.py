@@ -59,6 +59,15 @@ class TestSegmentChunker:
 
         assert [result.text[c["start_offset"] : c["end_offset"]] for c in chunks] == [c["text"] for c in chunks]
 
+    def test_spaces_between_segments_count_towards_max_chars(self):
+        """Test a segment that only fits without the joining spaces starts a new chunk instead of being cut."""
+        texts = ["Sí.", "Claro que sí.", "Vale.", "Muy bien."]
+        segments = [AudioSegment(start=float(i), end=float(i + 1), text=text) for i, text in enumerate(texts)]
+        result = TranscriptionResult(text=" ".join(texts), segments=segments)
+        chunks = SegmentChunker(max_chars=30).chunk(result)
+
+        assert [c["text"] for c in chunks] == ["Sí. Claro que sí. Vale.", "Muy bien."]
+
     def test_output_format_matches_chunk_text(self):
         """Test output format matches chunk_text() structure."""
         result = TranscriptionResult(text="Sample text for chunking")

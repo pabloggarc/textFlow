@@ -70,7 +70,8 @@ class SegmentChunker:
                 chunk_num += 1
 
         for seg in segments:
-            if seg.speaker != buffer_speaker or (sum(len(t) for t in buffer_texts) + len(seg.text) > self.max_chars):
+            joined_length = sum(len(t) + 1 for t in buffer_texts) + len(seg.text)
+            if seg.speaker != buffer_speaker or joined_length > self.max_chars:
                 _flush()
                 buffer_speaker = seg.speaker
                 buffer_texts = [seg.text]
