@@ -5,6 +5,7 @@ from typing import Any, Dict
 
 import aio_pika
 from segment_chunker import SegmentChunker
+from transcription import TranscriptionFlow
 
 from pkg.audio_client.client import WhisperClientPool
 from pkg.audio_client.exceptions import WhisperServiceError
@@ -35,7 +36,7 @@ class AudioWorker(BaseAsyncWorker):
             queue_name=QUEUE_NAME,
             metrics_port=METRICS_PORT,
         )
-        self.whisper_pool = WhisperClientPool()
+        self.transcription = TranscriptionFlow(whisper=WhisperClientPool())
         self.chunker = SegmentChunker(max_chars=AUDIO_CHUNK_MAX_CHARS)
         self.pipeline = PipelineDefinition.load()
 
@@ -83,11 +84,10 @@ class AudioWorker(BaseAsyncWorker):
             loop = asyncio.get_event_loop()
             result = await loop.run_in_executor(
                 None,
-                lambda: self.whisper_pool.transcribe(
+                lambda: self.transcription.transcribe(
                     audio_bytes=audio_bytes,
                     filename=message.get("filename", "audio"),
                     language=message.get("language"),
-                    diarize=message.get("diarize", False),
                 ),
             )
 

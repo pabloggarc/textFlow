@@ -7,7 +7,7 @@ import requests
 
 from pkg.audio_client.client import WhisperClientPool
 from pkg.audio_client.exceptions import WhisperServiceError
-from pkg.audio_client.models import AudioSegment, TranscriptionResult
+from pkg.audio_client.models import AudioSegment, LanguageDetection, TranscriptionResult
 
 
 class TestWhisperClientPool:
@@ -251,3 +251,35 @@ class TestWhisperClientPool:
         assert result.duration_seconds == 42.7, (
             "duration from API response must be mapped to duration_seconds"
         )
+
+    def test_detect_language(self, mocker):
+        """Test language detection posts the audio to /detect-language and parses the answer."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {"language": "es", "probability": 0.97}
+        mock_post = mocker.patch("requests.post", return_value=mock_response)
+
+        with patch.dict("os.environ", {"WHISPER_URLS": "http://whisper-1:8080"}):
+            client = WhisperClientPool()
+            detection = client.detect_language(audio_bytes=b"audio", filename="test.wav")
+
+        assert detection == LanguageDetection(language="es", probability=0.97)
+        assert mock_post.call_args.args[0] == "http://whisper-1:8080/detect-language"
+        assert mock_post.call_args.kwargs["files"] == {"audio": ("test.wav", b"audio")}
+
+    def test_detect_language_retries_server_errors(self, mocker):
+        """Test language detection is retried like transcription when whisper answers 5xx."""
+        mock_error = MagicMock()
+        mock_error.status_code = 503
+        mock_success = MagicMock()
+        mock_success.status_code = 200
+        mock_success.json.return_value = {"language": "ru", "probability": 0.8}
+        mock_post = mocker.patch("requests.post", side_effect=[mock_error, mock_success])
+        mocker.patch("time.sleep")
+
+        with patch.dict("os.environ", {"WHISPER_URLS": "http://whisper-1:8080", "WHISPER_MAX_RETRIES": "3"}):
+            client = WhisperClientPool()
+            detection = client.detect_language(audio_bytes=b"audio", filename="test.wav")
+
+        assert detection.language == "ru"
+        assert mock_post.call_count == 2

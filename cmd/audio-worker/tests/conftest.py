@@ -22,6 +22,7 @@ sys.path.insert(0, _w)
 # Evict stale modules so Python re-imports from the updated sys.path
 sys.modules.pop("worker", None)
 sys.modules.pop("segment_chunker", None)
+sys.modules.pop("transcription", None)
 
 # ---------------------------------------------------------------------------
 # pytest hooks to ensure the worker dir stays importable when running tests
@@ -40,4 +41,5 @@ def pytest_pycollect_makemodule(module_path, parent):
         sys.path.insert(0, _w)
         sys.modules.pop("worker", None)
         sys.modules.pop("segment_chunker", None)
+        sys.modules.pop("transcription", None)
     return None

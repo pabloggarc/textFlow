@@ -1,12 +1,14 @@
 import os
 import threading
 import time
-from typing import Optional
+from typing import Callable, Optional, TypeVar
 
 import requests
 
 from .exceptions import WhisperServiceError
-from .models import AudioSegment, TranscriptionResult
+from .models import AudioSegment, LanguageDetection, TranscriptionResult
+
+T = TypeVar("T")
 
 
 class WhisperClientPool:
@@ -54,10 +56,22 @@ class WhisperClientPool:
         Raises:
             WhisperServiceError: If all URLs fail after max retries
         """
+        return self._with_retries(lambda url: self._transcribe_custom(url, audio_bytes, filename, language, diarize))
+
+    def detect_language(self, audio_bytes: bytes, filename: str) -> LanguageDetection:
+        """Detect the spoken language via Whisper service.
+
+        Raises:
+            WhisperServiceError: If all URLs fail after max retries
+        """
+        return self._with_retries(lambda url: self._detect_language(url, audio_bytes, filename))
+
+    def _with_retries(self, request: Callable[[str], T]) -> T:
+        """Send a request to the next URL, retrying connection errors and 5xx with exponential backoff."""
         for attempt in range(self._max_retries):
             url = self._next_url()
             try:
-                return self._transcribe_custom(url, audio_bytes, filename, language, diarize)
+                return request(url)
             except requests.exceptions.ReadTimeout as e:
                 raise WhisperServiceError(f"Whisper did not answer within {self._timeout}s: {e}")
             except requests.exceptions.RequestException as e:
@@ -74,7 +88,7 @@ class WhisperClientPool:
                     if attempt < self._max_retries - 1:
                         time.sleep(backoff)
                         continue
-                raise WhisperServiceError(f"Transcription failed: {e}")
+                raise WhisperServiceError(f"Whisper request failed: {e}")
 
         raise WhisperServiceError(f"Failed after {self._max_retries} attempts")
 
@@ -107,21 +121,7 @@ class WhisperClientPool:
         if diarize:
             data["diarize"] = "true"
         
-        response = requests.post(
-            endpoint,
-            files=files,
-            data=data,
-            timeout=self._timeout,
-            verify=self._verify_ssl,
-        )
-        
-        if response.status_code >= 500:
-            raise requests.exceptions.RequestException(f"Server error: {response.status_code}")
-        
-        if response.status_code != 200:
-            raise Exception(f"Unexpected status code: {response.status_code}")
-        
-        result = response.json()
+        result = self._post(endpoint, files, data)
         
         segments = None
         if result.get("segments"):
@@ -141,5 +141,26 @@ class WhisperClientPool:
             duration_seconds=result.get("duration"),
             segments=segments,
         )
-    
 
+    def _detect_language(self, url: str, audio_bytes: bytes, filename: str) -> LanguageDetection:
+        """Send request to /detect-language endpoint."""
+        result = self._post(f"{url}/detect-language", {"audio": (filename, audio_bytes)}, {})
+        return LanguageDetection(language=result["language"], probability=result["probability"])
+
+    def _post(self, endpoint: str, files: dict, data: dict) -> dict:
+        """POST a multipart request and return the JSON body; 5xx raises a retryable error."""
+        response = requests.post(
+            endpoint,
+            files=files,
+            data=data,
+            timeout=self._timeout,
+            verify=self._verify_ssl,
+        )
+
+        if response.status_code >= 500:
+            raise requests.exceptions.RequestException(f"Server error: {response.status_code}")
+
+        if response.status_code != 200:
+            raise Exception(f"Unexpected status code: {response.status_code}")
+
+        return response.json()
