@@ -17,6 +17,11 @@ class TranscribeResponse(BaseModel):
     text: str = Field(..., description="Full transcription text")
 
 
+class DetectLanguageResponse(BaseModel):
+    language: str = Field(..., description="Detected language code")
+    probability: float = Field(..., description="Probability of the detected language")
+
+
 class HealthResponse(BaseModel):
     status: str
     device: str
