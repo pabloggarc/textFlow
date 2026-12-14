@@ -73,6 +73,21 @@ def test_write_manifest_lists_staging_files(tmp_path, monkeypatch):
     assert "sha256" in txt and "absolute" not in txt
 
 
+def test_write_manifest_hashes_large_files_in_blocks(tmp_path, monkeypatch):
+    """El sha256 del manifiesto coincide con el del fichero aunque ocupe varios bloques."""
+    import hashlib
+
+    import download_models as dm
+    stage = tmp_path / "staging"
+    (stage / "qwen3-asr-1.7b").mkdir(parents=True)
+    weights = bytes(range(256)) * 10_000
+    (stage / "qwen3-asr-1.7b" / "model.safetensors").write_bytes(weights)
+    monkeypatch.setattr(dm, "STAGING_DIR", stage)
+    dm.write_manifest()
+    expected = hashlib.sha256(weights).hexdigest()
+    assert f"qwen3-asr-1.7b/model.safetensors  sha256:{expected}" in (stage / "MANIFEST.txt").read_text()
+
+
 @pytest.fixture()
 def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr("download_models.STAGING_DIR", tmp_path)

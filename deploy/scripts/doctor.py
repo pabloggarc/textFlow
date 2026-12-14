@@ -50,6 +50,11 @@ DEBERTA_FILES = (
     "config.json", "spm.model", "tokenizer_config.json",
     "pytorch_model.bin", "special_tokens_map.json",
 )
+QWEN_FILES = (
+    "qwen3-asr-1.7b/model-00001-of-00002.safetensors",
+    "qwen3-asr-1.7b/model-00002-of-00002.safetensors",
+    "qwen3-forcedaligner-0.6b/model.safetensors",
+)
 
 # id del check -> hint accionable
 HINTS = {
@@ -62,6 +67,7 @@ HINTS = {
     "gliner": "make setup-models y elige 'gliner' (arma el dir plano con assets vendidos)",
     "deberta": "make setup-models 'gliner' también arma models/deberta-v3-small/",
     "whisper": "make setup-models y elige 'whisper' (solo lo necesitas para audio)",
+    "qwen-asr": "make setup-models y elige 'qwen-asr' (solo para chino con GPU)",
     "docling": "make setup-models y elige 'docling' (extrae artefactos de la imagen)",
     "symlinks": "staging con symlinks colgados — re-ejecuta make setup-models",
     "volume": "make models-sync (puebla el volumen models-data)",
@@ -130,6 +136,9 @@ def check_staging(staging: Path) -> list[str]:
               / "snapshots").glob("*/model.bin")
     if not next(wh_bin, None):
         problems.append("whisper: sin model.bin en models/whisper (warn: solo audio)")
+    qwen = [f for f in QWEN_FILES if not (staging / f).is_file()]
+    if qwen:
+        problems.append(f"qwen-asr: falta {', '.join(qwen)} (warn: solo chino con GPU)")
     doc = staging / "docling"
     if not doc.is_dir() or sum(1 for _ in doc.glob("*")) == 0:
         problems.append("docling: sin artefactos en models/docling (warn: solo PDF/office)")
@@ -166,7 +175,7 @@ def check_dangling_symlinks(staging: Path) -> None:
 
 
 # id del check que puede fallar sin bloquear (warning, no error)
-WARNABLE = {"whisper", "docling"}
+WARNABLE = {"whisper", "qwen-asr", "docling"}
 
 
 def check_volume(name: str = DEFAULT_VOLUME) -> None:
@@ -323,7 +332,7 @@ def _staging_rows(problems: list[str]):
     """Convierte los problem-string de check_staging en filas (cid, ok, detail)."""
     row = []
     for cid, prefix in (("gliner", "gliner-small-v2.1"), ("deberta", "deberta-v3-small"),
-                        ("whisper", "whisper:"), ("docling", "docling:")):
+                        ("whisper", "whisper:"), ("qwen-asr", "qwen-asr:"), ("docling", "docling:")):
         hit = [p for p in problems if p.startswith(prefix)]
         if not hit:
             row.append((cid, True, f"{prefix.rstrip(':')}: staging íntegro"))

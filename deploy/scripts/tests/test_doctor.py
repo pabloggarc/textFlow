@@ -110,3 +110,20 @@ def test_staging_warns_for_whisper_and_docling(tmp_path):
     problems = check_staging(tmp_path)
     joined = " ".join(problems)
     assert "whisper" in joined and "docling" in joined
+
+
+def test_staging_warns_for_missing_qwen(tmp_path):
+    problems = check_staging(tmp_path)
+    qwen = [p for p in problems if p.startswith("qwen-asr:")]
+    assert qwen and "(warn" in qwen[0]
+
+
+def test_staging_finds_qwen_models(tmp_path):
+    for f in ("qwen3-asr-1.7b/model-00001-of-00002.safetensors",
+              "qwen3-asr-1.7b/model-00002-of-00002.safetensors",
+              "qwen3-forcedaligner-0.6b/model.safetensors"):
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text("x")
+    problems = check_staging(tmp_path)
+    assert not any(p.startswith("qwen-asr:") for p in problems)
+
