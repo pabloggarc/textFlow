@@ -33,8 +33,27 @@ def test_detected_language_is_passed_to_the_engine():
     assert result.text == "hola"
 
 
-def test_every_language_goes_to_whisper():
-    """Test whisper is the engine for every language until another engine exists."""
-    flow = TranscriptionFlow(whisper=_whisper())
+def test_chinese_goes_to_qwen_when_deployed():
+    """Test Mandarin and Cantonese are transcribed by Qwen and the rest by whisper."""
+    whisper, qwen = _whisper(detected="yue"), MagicMock()
+    flow = TranscriptionFlow(whisper=whisper, qwen=qwen)
 
-    assert {flow.engine_for(language) for language in ("es", "ru", "zh", "en")} == {"whisper"}
+    flow.transcribe(b"audio", "a.wav")
+
+    qwen.transcribe.assert_called_once_with(audio_bytes=b"audio", filename="a.wav", language="yue")
+    whisper.transcribe.assert_not_called()
+    assert {language: flow.engine_for(language) for language in ("zh", "yue", "es", "ru")} == {
+        "zh": "qwen",
+        "yue": "qwen",
+        "es": "whisper",
+        "ru": "whisper",
+    }
+
+
+def test_chinese_goes_to_whisper_without_qwen():
+    """Test whisper transcribes Chinese when Qwen is not deployed."""
+    whisper = _whisper(detected="zh")
+
+    TranscriptionFlow(whisper=whisper).transcribe(b"audio", "a.wav")
+
+    whisper.transcribe.assert_called_once_with(audio_bytes=b"audio", filename="a.wav", language="zh")

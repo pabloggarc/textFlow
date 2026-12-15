@@ -7,8 +7,7 @@ import aio_pika
 from segment_chunker import SegmentChunker
 from transcription import TranscriptionFlow
 
-from pkg.audio_client.client import WhisperClientPool
-from pkg.audio_client.exceptions import WhisperServiceError
+from pkg.audio_client.client import TranscriptionClientPool
 from pkg.worker_common.artifact_store import STORE
 from pkg.worker_common.async_base import BaseAsyncWorker
 from pkg.worker_common.inference_dispatch import (
@@ -36,7 +35,9 @@ class AudioWorker(BaseAsyncWorker):
             queue_name=QUEUE_NAME,
             metrics_port=METRICS_PORT,
         )
-        self.transcription = TranscriptionFlow(whisper=WhisperClientPool())
+        whisper = TranscriptionClientPool("whisper", "http://whisper:9666")
+        qwen = TranscriptionClientPool("qwen", "http://qwen-asr:8080") if os.getenv("QWEN_URLS") else None
+        self.transcription = TranscriptionFlow(whisper=whisper, qwen=qwen)
         self.chunker = SegmentChunker(max_chars=AUDIO_CHUNK_MAX_CHARS)
         self.pipeline = PipelineDefinition.load()
 
