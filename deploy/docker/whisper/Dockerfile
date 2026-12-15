@@ -1,11 +1,14 @@
 FROM python:3.10-slim
 
+ARG CUDA=false
+
 ENV PYTHONUNBUFFERED=1 \
     DEVICE=cpu \
     COMPUTE_TYPE=int8 \
     MODEL_SIZE=dropbox-dash/faster-whisper-large-v3-turbo \
     PORT=8080 \
-    MODEL_PATH=/models
+    MODEL_PATH=/models \
+    LD_LIBRARY_PATH=/usr/local/lib/python3.10/site-packages/nvidia/cublas/lib
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl ffmpeg \
@@ -13,8 +16,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt && rm -rf ~/.cache/pip/*
+COPY requirements.txt requirements-cuda.txt ./
+RUN pip install --no-cache-dir -r requirements.txt \
+    && if [ "$CUDA" = "true" ]; then pip install --no-cache-dir -r requirements-cuda.txt; fi \
+    && rm -rf ~/.cache/pip/*
 
 COPY app ./app
 

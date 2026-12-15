@@ -79,6 +79,16 @@ services:
       - DOCLING_DEVICE=cuda
       - NVIDIA_VISIBLE_DEVICES=0
 
+  whisper:
+    build:
+      args:
+        CUDA: "true"
+    runtime: nvidia
+    environment:
+      - DEVICE=cuda
+      - CUDA_VISIBLE_DEVICES=0
+      - NVIDIA_VISIBLE_DEVICES=0
+
   audio-worker:
     environment:
       - QWEN_URLS=${QWEN_URLS:-http://qwen-asr:8080}
