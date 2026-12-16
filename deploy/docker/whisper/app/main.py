@@ -6,7 +6,7 @@ from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from faster_whisper import WhisperModel, decode_audio
 from faster_whisper.vad import VadOptions
 
-from app.models import DetectLanguageResponse, TranscribeResponse, HealthResponse, Segment
+from app.models import DetectLanguageResponse, TranscribeResponse, HealthResponse, Segment, Word
 
 logging.basicConfig(
     level=logging.INFO,
@@ -67,10 +67,11 @@ async def detect_language(
         raise HTTPException(status_code=500, detail=f"Language detection failed: {str(e)}")
 
 
-@app.post("/transcribe", response_model=TranscribeResponse)
+@app.post("/transcribe", response_model=TranscribeResponse, response_model_exclude_none=True)
 async def transcribe(
     audio: UploadFile = File(..., description="Audio file"),
     language: str = Form(None, description="Language code (optional)"),
+    word_timestamps: bool = Form(False, description="Return the words of each segment with their times"),
 ):
     try:
         model = get_model()
@@ -84,7 +85,7 @@ async def transcribe(
             segments_iter, info = model.transcribe(
                 tmp_path,
                 language=language,
-                word_timestamps=False,
+                word_timestamps=word_timestamps,
                 vad_filter=True,
                 vad_parameters=VAD_OPTIONS,
             )
@@ -99,6 +100,10 @@ async def transcribe(
                     end=float(seg.end),
                     text=seg.text.strip(),
                     avg_logprob=float(seg.avg_logprob) if hasattr(seg, "avg_logprob") else 0.0,
+                    words=[
+                        Word(start=float(word.start), end=float(word.end), text=word.word)
+                        for word in seg.words or []
+                    ] if word_timestamps else None,
                 ))
                 full_text_parts.append(seg.text.strip())
 

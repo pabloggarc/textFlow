@@ -3,11 +3,19 @@ from typing import Optional
 
 
 @dataclass
+class Word:
+    start: float
+    end: float
+    text: str
+
+
+@dataclass
 class AudioSegment:
     start: float
     end: float
     text: str
     speaker: Optional[str] = None
+    words: Optional[list[Word]] = None
 
 
 @dataclass

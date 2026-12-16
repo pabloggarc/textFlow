@@ -120,7 +120,12 @@ class AudioWorker(BaseAsyncWorker):
                     self.redis_client,
                     job_id,
                     "audio_segments",
-                    json.dumps([s.__dict__ for s in result.segments]),
+                    json.dumps(
+                        [
+                            {"start": s.start, "end": s.end, "text": s.text, "speaker": s.speaker}
+                            for s in result.segments
+                        ]
+                    ),
                 )
 
             self.redis_client.hset(f"orchestrator:job:{job_id}:steps", "audio", "completed")

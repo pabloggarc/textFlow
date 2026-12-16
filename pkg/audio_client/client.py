@@ -6,7 +6,7 @@ from typing import Callable, Optional, TypeVar
 import requests
 
 from .exceptions import TranscriptionServiceError
-from .models import AudioSegment, LanguageDetection, TranscriptionResult
+from .models import AudioSegment, LanguageDetection, TranscriptionResult, Word
 
 T = TypeVar("T")
 
@@ -42,7 +42,7 @@ class TranscriptionClientPool:
         audio_bytes: bytes,
         filename: str,
         language: Optional[str] = None,
-        diarize: bool = False,
+        word_timestamps: bool = False,
     ) -> TranscriptionResult:
         """Transcribe audio file via the service.
         
@@ -50,7 +50,7 @@ class TranscriptionClientPool:
             audio_bytes: Raw audio file bytes
             filename: Original filename for content-type detection
             language: Optional language code (e.g., "es", "en")
-            diarize: Enable speaker diarization
+            word_timestamps: Also return the words of each segment with their times
             
         Returns:
             TranscriptionResult with text, language, duration, and optional segments
@@ -58,7 +58,9 @@ class TranscriptionClientPool:
         Raises:
             TranscriptionServiceError: If all URLs fail after max retries
         """
-        return self._with_retries(lambda url: self._transcribe_custom(url, audio_bytes, filename, language, diarize))
+        return self._with_retries(
+            lambda url: self._transcribe_custom(url, audio_bytes, filename, language, word_timestamps)
+        )
 
     def detect_language(self, audio_bytes: bytes, filename: str) -> LanguageDetection:
         """Detect the spoken language via the service (only whisper serves it).
@@ -94,24 +96,13 @@ class TranscriptionClientPool:
 
         raise TranscriptionServiceError(f"failed after {self._max_retries} attempts", self.service)
 
-    def _transcribe_single(
-        self,
-        url: str,
-        audio_bytes: bytes,
-        filename: str,
-        language: Optional[str],
-        diarize: bool,
-    ) -> TranscriptionResult:
-        """Send a single transcription request to one URL."""
-        return self._transcribe_custom(url, audio_bytes, filename, language, diarize)
-    
     def _transcribe_custom(
         self,
         url: str,
         audio_bytes: bytes,
         filename: str,
         language: Optional[str],
-        diarize: bool,
+        word_timestamps: bool,
     ) -> TranscriptionResult:
         """Send request to custom /transcribe endpoint."""
         endpoint = f"{url}/transcribe"
@@ -120,8 +111,8 @@ class TranscriptionClientPool:
         data = {}
         if language:
             data["language"] = language
-        if diarize:
-            data["diarize"] = "true"
+        if word_timestamps:
+            data["word_timestamps"] = "true"
         
         result = self._post(endpoint, files, data)
         
@@ -133,6 +124,9 @@ class TranscriptionClientPool:
                     end=seg["end"],
                     text=seg["text"],
                     speaker=seg.get("speaker"),
+                    words=[Word(start=w["start"], end=w["end"], text=w["text"]) for w in seg["words"]]
+                    if "words" in seg
+                    else None,
                 )
                 for seg in result["segments"]
             ]
