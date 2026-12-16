@@ -1,0 +1,27 @@
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    DEVICE=cuda \
+    MODEL_PATH=/models/pyannote-community-1 \
+    PORT=8080 \
+    HF_HUB_OFFLINE=1 \
+    PYANNOTE_METRICS_ENABLED=0
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY requirements-torch.txt requirements.txt ./
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu128 -r requirements-torch.txt \
+    && pip install --no-cache-dir -r requirements.txt
+
+COPY app ./app
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:${PORT}/health || exit 1
+
+EXPOSE 8080
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]
