@@ -31,3 +31,17 @@ class TranscriptionResult:
     duration_seconds: Optional[float] = None
     model: Optional[str] = None
     segments: Optional[list[AudioSegment]] = None
+
+
+@dataclass
+class SpeakerTurn:
+    start: float
+    end: float
+    speaker: str
+
+
+@dataclass
+class DiarizationResult:
+    turns: list[SpeakerTurn]
+    duration_seconds: Optional[float] = None
+    model: Optional[str] = None
