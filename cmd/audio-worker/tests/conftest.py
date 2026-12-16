@@ -24,6 +24,7 @@ sys.modules.pop("worker", None)
 sys.modules.pop("segment_chunker", None)
 sys.modules.pop("transcription", None)
 sys.modules.pop("speakers", None)
+sys.modules.pop("diarization", None)
 
 # ---------------------------------------------------------------------------
 # pytest hooks to ensure the worker dir stays importable when running tests
@@ -44,4 +45,5 @@ def pytest_pycollect_makemodule(module_path, parent):
         sys.modules.pop("segment_chunker", None)
         sys.modules.pop("transcription", None)
         sys.modules.pop("speakers", None)
+        sys.modules.pop("diarization", None)
     return None
