@@ -142,24 +142,19 @@ class AudioWorker(BaseAsyncWorker):
             )
 
             if result.segments:
-                set_job_key(
-                    self.redis_client,
-                    job_id,
-                    "audio_segments",
-                    json.dumps(
-                        [
-                            {
-                                "start": s.start,
-                                "end": s.end,
-                                "start_offset": start_offset,
-                                "end_offset": end_offset,
-                                **({"speaker": s.speaker} if s.speaker else {}),
-                                "text": s.text,
-                            }
-                            for s, (start_offset, end_offset) in zip(result.segments, segment_offsets(result.segments))
-                        ]
-                    ),
-                )
+                segments = [
+                    {
+                        "start": s.start,
+                        "end": s.end,
+                        "start_offset": start_offset,
+                        "end_offset": end_offset,
+                        **({"speaker": s.speaker} if s.speaker else {}),
+                        "text": s.text,
+                    }
+                    for s, (start_offset, end_offset) in zip(result.segments, segment_offsets(result.segments))
+                ]
+                segments_ref = STORE.put(json.dumps(segments).encode("utf-8"))
+                set_job_key(self.redis_client, job_id, "audio_segments", segments_ref)
 
             self.redis_client.hset(f"orchestrator:job:{job_id}:steps", "audio", "completed")
             self.event_bus.publish_stage_event(

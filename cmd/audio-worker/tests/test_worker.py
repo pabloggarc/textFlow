@@ -1,5 +1,7 @@
 import asyncio
+import json
 from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import worker
@@ -13,6 +15,7 @@ from pkg.audio_client.models import (
     TranscriptionResult,
     Word,
 )
+from pkg.worker_common.artifact_store import FSStore, resolve_text
 
 PIPELINE_CONFIG = Path(__file__).resolve().parents[3] / "configs" / "pipeline.json"
 
@@ -140,3 +143,32 @@ def test_diarizers_are_used_only_when_configured(audio_worker, monkeypatch):
     with pytest.raises(RuntimeError, match="needs nemotron"):
         audio_worker().diarization.engine_for(None)
     assert audio_worker().diarization.engine_for(12) == "pyannote"
+
+
+def test_segments_are_saved_in_the_artifact_store(audio_worker, monkeypatch, tmp_path):
+    """Test the segments go to the artifact store and Redis keeps only their reference."""
+    store = FSStore(str(tmp_path / "artifacts"))
+    monkeypatch.setattr(worker, "STORE", store)
+    monkeypatch.setattr(worker, "UPLOAD_PATH", str(tmp_path))
+    audio = tmp_path / "audio.wav"
+    audio.write_bytes(b"audio")
+    turns = [SpeakerTurn(start=0.0, end=1.5, speaker="int1"), SpeakerTurn(start=1.6, end=3.0, speaker="int2")]
+    instance = prepared_worker(audio_worker, nemotron=FakeDiarizer(turns))
+    instance._redis_client = MagicMock()
+    instance._event_bus = MagicMock()
+    instance._channel = MagicMock()
+    instance._channel.default_exchange.publish = AsyncMock()
+    instance.jobs_total = MagicMock()
+
+    asyncio.run(instance.process_message({"job_id": "job-1", "document_path": str(audio), "diarize": True}))
+
+    ref = next(
+        call.args[2]
+        for call in instance.redis_client.setex.call_args_list
+        if call.args[0] == "orchestrator:job:job-1:audio_segments"
+    )
+    assert ref.startswith("sha256:")
+    assert json.loads(resolve_text(store, ref)) == [
+        {"start": 0.1, "end": 1.4, "start_offset": 0, "end_offset": 9, "speaker": "int1", "text": "Muy bien."},
+        {"start": 1.7, "end": 2.8, "start_offset": 10, "end_offset": 23, "speaker": "int2", "text": "Buenas tardes"},
+    ]
