@@ -47,6 +47,7 @@ class SegmentChunker:
         """Merge consecutive same-speaker segments; split on max_chars.
 
         Offsets are character positions in the transcript text, which joins the segment texts with spaces.
+        The speaker goes in its own field, never in the chunk text.
         """
         chunks = []
         chunk_num = 0
@@ -59,13 +60,12 @@ class SegmentChunker:
             nonlocal chunk_num
             if not buffer_texts:
                 return
-            combined = " ".join(buffer_texts)
-            prefix = f"[{buffer_speaker}]: " if buffer_speaker else ""
-            full_text = f"{prefix}{combined}"
-            for piece in _simple_chunk(full_text, self.max_chars):
+            for piece in _simple_chunk(" ".join(buffer_texts), self.max_chars):
                 piece["chunk_id"] = f"chunk_{chunk_num:03d}"
                 piece["start_offset"] += buffer_start
                 piece["end_offset"] += buffer_start
+                if buffer_speaker:
+                    piece["speaker"] = buffer_speaker
                 chunks.append(piece)
                 chunk_num += 1
 
