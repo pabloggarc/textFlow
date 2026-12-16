@@ -156,7 +156,7 @@ curl -X POST http://localhost:8080/v1/documents/process \
 | **Documents** | `.pdf`, `.txt`, `.doc`, `.docx`, `.ppt`, `.pptx` | 10 MB | Text extraction via Docling |
 | **Spreadsheets** | `.xls`, `.xlsx`, `.csv`, `.json` | 5 MB | Flattened to text with max 2,000 rows |
 | **Images** | `.jpg`, `.jpeg`, `.png` | 10 MB | Analysis via Multimodal LLM |
-| **Audio** | `.mp3`, `.wav`, `.m4a`, `.ogg` | 500 MB | Transcription via Whisper (diarization not implemented) |
+| **Audio** | `.mp3`, `.wav`, `.m4a`, `.ogg` | 500 MB | Language detection + transcription: Whisper, or Qwen3-ASR for Chinese on GPU (diarization not implemented) |
 
 **Request:**
 ```
@@ -194,6 +194,7 @@ https://example.com/webhook
      `invalid_features_total{reason="unknown_feature"}` metric; an empty or whitespace-only
      entry is ignored. There is no separate cap on how many features a request may list.
 - `diarize` (boolean, optional): **Audio files only.** Accepted for API compatibility but **not implemented** — the whisper service ignores it. Speaker diarization is planned future work. Default: `false`. Ignored for non-audio files.
+- `language` (string, optional): **Audio files only.** Language code of the audio (`es`, `ru`, `zh`…), trimmed and lower-cased. It must be one of the 100 codes supported by faster-whisper, otherwise the upload is rejected with `400 invalid_language` (validated for every upload, used only for audio). When omitted, the audio-worker detects the language with whisper. See **§4c Language and transcription engine**.
 - `notify_webhook` (string, optional): Webhook URL to notify when job completes. If not provided, uses `WEBHOOK_URL` from server config.
 
 **Constraints:**
@@ -217,6 +218,7 @@ https://example.com/webhook
 - `400 Bad Request`: Invalid file type (e.g., `.exe` upload)
 - `400 Bad Request`: File exceeds size limit (`file_too_large`)
 - `400 Bad Request`: CSV/Excel exceeds row limit
+- `400 Bad Request`: Unknown `language` code (`invalid_language`)
 - `429 Too Many Requests`: Rate limit exceeded (100 req/sec per IP)
 - `500 Internal Server Error`: Failed to save or queue job
 
@@ -235,6 +237,13 @@ curl -X POST http://localhost:8080/v1/documents/upload \
 curl -X POST http://localhost:8080/v1/documents/upload \
   -F "file=@meeting_recording.mp3" \
   -F "notify_webhook=https://myapp.com/webhook"
+```
+
+**Upload audio in a known language (skips language detection):**
+```bash
+curl -X POST http://localhost:8080/v1/documents/upload \
+  -F "file=@interview.wav" \
+  -F "language=es"
 ```
 
 **Upload audio with inferences (requires vLLM):**
@@ -579,6 +588,18 @@ curl -X POST http://localhost:8080/v1/documents/upload \
 
 ---
 
+### 4c. Language and transcription engine
+
+**Overview:** for audio jobs the audio-worker picks the language and the transcription engine before transcribing:
+
+1. Language: the `language` form field if present; otherwise whisper detects it (`POST /detect-language`, first 30 s of speech).
+2. Engine: `zh` and `yue` go to the `qwen-asr` service (Qwen3-ASR-1.7B with its forced aligner) when it is deployed, which only happens with `docker-compose.gpu.yml`. Every other language, and Chinese without GPU, goes to whisper (large-v3-turbo).
+3. Transcription: the chosen engine receives the language, so it does not detect it again.
+
+Both engines return the same contract (`text`, `language`, `duration_seconds`, `segments`). Qwen3-ASR segments are cut at sentence punctuation (`.?!。？！`). `metadata_audio.language` holds the language used. If the chosen engine fails, the job fails (there is no fallback to the other engine).
+
+---
+
 ### 5. Download Job Results
 
 **Endpoint:** `GET /v1/documents/{job_id}/download`
@@ -843,7 +864,8 @@ The orchestrator depends on external services for different processing stages. A
 | Service | Purpose | Input | Output | Notes |
 |---------|---------|-------|--------|-------|
 | **Docling** | Document extraction | PDF, DOCX, PPTX, images | Extracted text, chunks, markdown | HTTP service; handles Documents category |
-| **Whisper** | Audio transcription | MP3, WAV, M4A, OGG, FLAC | Transcript text (VAD applied; diarization not implemented) | Runs as the `whisper` service in this repo; handles Audio category |
+| **Whisper** | Language detection + audio transcription | MP3, WAV, M4A, OGG, FLAC | Language; transcript text (VAD applied; diarization not implemented) | Runs as the `whisper` service in this repo; handles Audio category |
+| **Qwen3-ASR** (GPU only) | Chinese transcription | Audio decoded with ffmpeg | Same contract as Whisper | Runs as the `qwen-asr` service with `docker-compose.gpu.yml` |
 | **image-analyzer** (Multimodal LLM) | Image OCR + optional description | JPG, PNG, WEBP, BMP | OCR text (`/analyze`); semantic description (`/describe`, `full` only) | OpenAI-compatible vision LLM; runs as image-analyzer service; handles Images category |
 | **BAAI/bge-m3** | Text embedding generation | Text chunks | 1024-dimensional vectors | Remote `POST /v1/embeddings` backend (`EMBEDDINGS_BASE_URL`); air-gapped compatible |
 | **GLiNER** | Named entity recognition | Text | Entity spans with labels and confidence | NER model; runs in entities-worker; air-gapped compatible; offline-critical |
@@ -864,7 +886,15 @@ Output: {
 }
 ```
 
-**2. Whisper (Audio Transcription)**
+**2. Whisper (Audio Transcription) and Qwen3-ASR**
+
+Language detection (whisper only, `POST /detect-language`):
+```
+Input:  Audio file
+Output: {"language": "es", "probability": 0.99}
+```
+
+Transcription (`POST /transcribe`, same contract in both services):
 ```
 Input:  Audio file (MP3, WAV, etc.), optional language
 Output: {
@@ -1068,6 +1098,7 @@ When a `webhook_secret` is configured, the request includes
 | **400** | `csv_parse_error` | Spreadsheet could not be parsed | Corrupt CSV or unreadable XLSX |
 | **400** | `invalid_filename` | Rejected filename | Path traversal or empty name |
 | **400** | `invalid_profile` | `profile` is neither `rag` nor `full` | `"profile": "fast"` |
+| **400** | `invalid_language` | `language` is not a language code supported by faster-whisper | `language=spanish` |
 | **400** | `invalid_job_id` | Job ID does not match the expected format | `GET /v1/documents/abc` |
 | **409** | `job_in_progress` | Cannot delete a job that is still running | `DELETE` on a `processing` job |
 | **409** | `job_not_cancellable` | Cancelling a job that already reached a terminal state | `POST …/cancel` on a `completed` job |
@@ -1755,6 +1786,12 @@ func decompressEmbeddings(encoded string) ([]float32, error) {
 ---
 
 ## Changelog
+
+### 2026-12 — Audio language
+
+- `language` upload field (audio only) and the `invalid_language` error.
+- §4c documents language detection and the engine choice: Whisper large-v3-turbo,
+  or Qwen3-ASR for Chinese when the GPU overlay is deployed.
 
 ### 2026-11 — Documentation sync with the code
 

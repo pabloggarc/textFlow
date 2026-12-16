@@ -13,13 +13,21 @@
 - **`nvidia-uvm` major 511 vs 510 (`CUDA unknown error`).** Usa el workaround documentado en `docs/GPU.md` (bind-mount devices + `nvidia-smi` bin) — no uses `--gpus` en ese host.
 - **`OSError: CUDA not available` en Docling/health.** `DOCLING_DEVICE` quedó en `cpu`. Con override: `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d docling`.
 - **OOM (Docling/workers).** Baja `DOCLING_PERF_PAGE_BATCH_SIZE` o `EXTRACTION_CONCURRENCY`, o `EMBEDDING_BATCH_SIZE_GPU`. Monitor `VRAM` en Grafana (`textflow-overview`).
+- **vLLM no arranca o `qwen-asr` se queda sin memoria.** `vllm-minicpm` reserva el 85 % de la GPU. Ver «Reparto de la memoria de la GPU» en `docs/GPU.md`.
 
 ## Modelos
 
 - **`HF_HUB_OFFLINE=1` pero intenta acceder a Hugging Face.** Algún env quedó en `false` o `local_files_only=False` en el loader. Busca el modelo faltante en `docker compose logs entities-worker | grep -i "http\|hub"`.
-- **`Tokenizer incorrecto / modelo corrupto`.** Valida los archivos `required` del catálogo (`deploy/docker/download_models.py`, `snapshot_complete` + `models/MANIFEST.txt` sha256). Re-descarga: `MODELS=<gliner|whisper|docling> make setup-models`.
-- **`No such file: /models/whisper/large-v2/model.bin`.** `WHISPER_MODEL` no coincide con el repo descargado (`Systran/faster-whisper-large-v2`). Alinea `WHISPER_MODEL` ↔ `models/whisper/<size>` o re-descarga.
+- **`Tokenizer incorrecto / modelo corrupto`.** Valida los archivos `required` del catálogo (`deploy/docker/download_models.py`, `snapshot_complete` + `models/MANIFEST.txt` sha256). Re-descarga: `MODELS=<gliner|whisper|qwen-asr|docling> make setup-models`.
+- **whisper no encuentra el modelo.** `WHISPER_MODEL` no coincide con lo descargado en `models/whisper/` (por defecto `dropbox-dash/faster-whisper-large-v3-turbo`). Re-descarga con `MODELS=whisper make setup-models` + `make models-sync`, o alinea `WHISPER_MODEL`.
 - **Volumen sin modelos.** Ejecuta `make models-sync` (copia el staging `MODELS_PATH` al volumen `models-data`) y verifica con `make models-verify` / `docker inspect textflow-docling | grep -A2 Mounts`.
+
+## Audio
+
+- **`404` en `/detect-language` y el trabajo de audio falla.** La imagen de `whisper` es anterior a la del audio-worker. Reconstruye y despliega los dos juntos.
+- **El chino lo transcribe whisper aunque haya GPU.** El audio-worker no tiene `QWEN_URLS`: arranca con `docker-compose.gpu.yml`, que define `qwen-asr` y esa variable.
+- **`400 invalid_language` al subir.** `language` no es uno de los códigos que admite faster-whisper (`es`, `ru`, `zh`…). Sin `language`, el idioma se detecta.
+- **Timeouts con varios audios largos.** `whisper` y `qwen-asr` atienden de una en una y la espera cuenta para `WHISPER_TIMEOUT`/`QWEN_TIMEOUT`. Pon `PREFETCH_COUNT=1` en el audio-worker para que esperen en RabbitMQ.
 
 ## Docling
 

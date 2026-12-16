@@ -19,11 +19,12 @@ catálogo de modelos **de fichero local**:
 | job | contenido | resultado en staging |
 |-----|-----------|----------------------|
 | `gliner` | pesos `urchade/gliner_small-v2.1` (~583MB) | `models/gliner-small-v2.1/` plano (assets vendidos en `deploy/models-assets/` + pesos) y `models/deberta-v3-small/` |
-| `whisper` | `Systran/faster-whisper-large-v2` (~3GB) | `models/whisper/models--Systran--...` con shards CAS resueltos |
+| `whisper` | `dropbox-dash/faster-whisper-large-v3-turbo` (~1.6GB) | `models/whisper/models--dropbox-dash--...` con shards CAS resueltos |
+| `qwen-asr` | `Qwen/Qwen3-ASR-1.7B` (~4.7GB) + `Qwen/Qwen3-ForcedAligner-0.6B` (~1.8GB), revisión fijada | `models/qwen3-asr-1.7b/` y `models/qwen3-forcedaligner-0.6b/` planos (sin caché HF) |
 | `docling` | artefactos de la imagen docling-serve (~900MB) | `models/docling/` |
 
 **Excluidos del catálogo** — los modelos que se resuelven por endpoint
-(embeddings/LLM/vision, p. ej. bge-m3, MiniCPM, qwen) NO se descargan aquí:
+(embeddings/LLM/vision, p. ej. bge-m3, MiniCPM, un LLM qwen) NO se descargan aquí:
 el usuario los provee vía `EMBEDDINGS_MODEL` / `INFERENCE_MODEL` / `VISION_*`
 en el `.env`. Este repo no fija presets: agnóstico a Ollama/vLLM/OpenAI-compat.
 
@@ -51,6 +52,7 @@ de despliegue, `make models-sync` copia ese árbol al volumen Docker `models-dat
 |---|---|---|
 | entities-worker | `HF_HOME` / `GLINER_MODEL_PATH` | `huggingface_cache/`, `gliner-small-v2.1/` |
 | whisper | `MODEL_PATH` | `whisper/` |
+| qwen-asr (GPU) | `ASR_MODEL_PATH` / `ALIGNER_MODEL_PATH` | `qwen3-asr-1.7b/`, `qwen3-forcedaligner-0.6b/` |
 | docling (CPU) | `DOCLING_SERVE_ARTIFACTS_PATH` | `docling/` |
 | vllm-minicpm (GPU) | path del comando `vllm serve` | `minicpm-v-4.5/` |
 
@@ -66,7 +68,8 @@ modelos obsoletos, recrear el volumen: `docker volume rm docker_models-data`
 | 1 | Embeddings | `embeddings-worker` (Python) | `BAAI/bge-m3` (remoto) | Backend OpenAI-compat `POST /v1/embeddings` | — (sin modelo local) | — | Sí (`EMBEDDINGS_BASE_URL`) | opcional en el backend |
 | 2 | NER | `entities-worker` (Python) | `urchade/gliner_small-v2.1` | Hugging Face `urchade/gliner_small-v2.1` | `models/huggingface_cache/hub/models--urchade--gliner_small-v2.1/snapshots/<rev>/` | `/models` (`HF_HUB_OFFLINE=1`) | Sí | opcional (`ENTITIES_DEVICE=cpu\|cuda`) |
 | 3 | NER backbone | `entities-worker` (GLiNER) | `microsoft/deberta-v3-small` | Hugging Face `microsoft/deberta-v3-small` | `models/huggingface_cache/hub/models--microsoft--deberta-v3-small/snapshots/<rev>/` | `/models` (`GLINER_BACKBONE_PATH=/models/...`) | Sí | opcional |
-| 4 | ASR | `whisper` (`deploy/docker/whisper`) | `large-v2` | Hugging Face `Systran/faster-whisper-large-v2` | `models/huggingface_cache/hub/models--Systran--faster-whisper-large-v2/snapshots/<rev>/` ; `models/whisper/large-v2/` (compat) | `/models/whisper` (`MODEL_PATH=/models/whisper`, `MODEL_SIZE=large-v2`) | solo si audio | opcional (`DEVICE=cpu\|cuda`, `COMPUTE_TYPE=int8\|float16`) |
+| 4 | ASR | `whisper` (`deploy/docker/whisper`) | `large-v3-turbo` | Hugging Face `dropbox-dash/faster-whisper-large-v3-turbo` | `models/whisper/models--dropbox-dash--faster-whisper-large-v3-turbo/snapshots/<rev>/` | `/models/whisper` (`MODEL_PATH=/models/whisper`, `MODEL_SIZE=$WHISPER_MODEL`) | solo si audio | opcional (overlay GPU: `DEVICE=cuda`, `COMPUTE_TYPE=int8`) |
+| 4b | ASR chino | `qwen-asr` (`deploy/docker/qwen-asr`) | `Qwen3-ASR-1.7B` + `Qwen3-ForcedAligner-0.6B` | Hugging Face `Qwen/Qwen3-ASR-1.7B@7278e1e`, `Qwen/Qwen3-ForcedAligner-0.6B@c7cbfc2` | `models/qwen3-asr-1.7b/`, `models/qwen3-forcedaligner-0.6b/` | `/models/qwen3-asr-1.7b`, `/models/qwen3-forcedaligner-0.6b` (`ASR_MODEL_PATH`, `ALIGNER_MODEL_PATH`) | solo si audio en chino | obligatoria (solo overlay GPU) |
 | 5 | PDF extraction | `docling-serve` | Docling artifacts (layout, table, OCR) | Docling `docling-tools models download` | `models/docling/` (volúmenes por artefacto) | `models-data:/models` (`DOCLING_SERVE_ARTIFACTS_PATH=/models/docling`) | si PDF | ver GPU |
 | 5b | Docling image | `docling` (Docker) | `quay.io/docling-project/docling-serve:cu128-0.12.0` | quay.io | `dist/images/docling-serve-cu128-0.12.0.tar.gz` | — | si PDF + GPU | CUDA 12.8 |
 | 5c | Docling image (CPU) | `docling` (Docker) | `quay.io/docling-project/docling-serve:latest` | quay.io | `dist/images/docling-serve-latest.tar.gz` + `models/docling/` mount | `models-data:/models:ro` (`DOCLING_SERVE_ARTIFACTS_PATH=/models/docling`) | si PDF + CPU | — |
@@ -75,10 +78,17 @@ modelos obsoletos, recrear el volumen: `docker volume rm docker_models-data`
 
 Notas:
 
-- (4) `large-v2` es el default en `.env.example:WHISPER_MODEL=large-v2` y el que
-  espera `deploy/docker/whisper` (`MODEL_SIZE` / `MODEL_PATH`). Otros tamaños
-  (`tiny…large-v3`) son intercambiables cambiando la env y descargando el repo
-  `Systran/faster-whisper-<size>` correspondiente.
+- (4) `large-v3-turbo` es el default (`.env.example:WHISPER_MODEL=dropbox-dash/faster-whisper-large-v3-turbo`).
+  Se usa el repo explícito: el alias `large-v3-turbo` de faster-whisper 1.2.1
+  apunta a `mobiuslabsgmbh/faster-whisper-large-v3-turbo`, que hoy redirige a
+  `dropbox-dash`. Otros modelos son intercambiables con `WHISPER_MODEL` si están
+  descargados en `models/whisper/`; el catálogo ya no descarga `large-v2`, pero
+  un staging anterior que lo tenga sigue sirviendo con `WHISPER_MODEL=large-v2`.
+- (4b) Qwen3-ASR transcribe el chino (`zh`, `yue`) cuando hay GPU. Solo se
+  despliega con `docker-compose.gpu.yml`, que define el servicio y pasa
+  `QWEN_URLS` al audio-worker; sin ese overlay, el chino lo transcribe whisper.
+  Los dos repos se descargan con revisión fijada directamente a `models/<dir>/`,
+  sin caché HF (una sola copia en staging y en el volumen).
 - (5) Dual Docling: **CPU** → artifacts externos
   `models/docling/` montados (`HF_HUB_OFFLINE=1`); **GPU** → imagen CUDA
   `cu128-0.12.0` self-contained (no requiere `models/docling/`). No documentar
@@ -115,15 +125,27 @@ Notas:
 - Descarga: catálogo `gliner` del `make setup-models` (`deploy/docker/download_models.py`).
 - Consumidor: `entities-worker` (GLiNER backbone); no documentar `models/deberta-v3-small/` como layout independiente si se usa el cache hub.
 
-### 4. Systran/faster-whisper-large-v2
+### 4. dropbox-dash/faster-whisper-large-v3-turbo
 
-- Fuente: `https://huggingface.co/Systran/faster-whisper-large-v2` (CTranslate2).
-- Archivos mínimos: `config.json`, `model.bin` ∨ `model.safetensors`, `tokenizer.json` ∨ `vocabulary.txt` ∨ `vocab.json`, `preprocessor_config.json`.
-- Ruta host: `models/huggingface_cache/hub/models--Systran--faster-whisper-large-v2/...` (+ compat `models/whisper/large-v2/` si se copia).
-- Montaje Compose `deploy/docker/docker-compose.yml:whisper`: `models-data:/models:ro` con `MODEL_PATH=/models/whisper`, `MODEL_SIZE=large-v2`.
-- Env: `WHISPER_MODEL` (`tiny…large-v3`), `WHISPER_DEVICE=cpu|cuda`, `WHISPER_COMPUTE_TYPE=int8|float16`.
-- Descarga: catálogo `whisper` del `make setup-models` (repo `Systran/faster-whisper-large-v2`).
-- Validación: `WhisperModel("models/whisper/large-v2", local_files_only=True)` offline; `curl -f http://localhost:8080/health`.
+- Fuente: `https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo` (CTranslate2).
+- Archivos mínimos: `config.json`, `model.bin`, `preprocessor_config.json`, `tokenizer.json`, `vocabulary.json`.
+- Ruta host: `models/whisper/models--dropbox-dash--faster-whisper-large-v3-turbo/...` (layout hub de faster-whisper).
+- Montaje Compose `deploy/docker/docker-compose.yml:whisper`: `models-data:/models:ro` con `MODEL_PATH=/models/whisper`, `MODEL_SIZE=${WHISPER_MODEL}`.
+- Env: `WHISPER_MODEL`, `WHISPER_DEVICE=cpu`, `WHISPER_COMPUTE_TYPE=int8`. El overlay GPU fija `DEVICE=cuda` y mantiene `int8`.
+- Imagen: CPU por defecto; el overlay GPU la construye con `CUDA=true` (añade cuBLAS 12.8, `requirements-cuda.txt`). Las dos variantes comparten etiqueta: al pasar de CPU a GPU hay que reconstruir `whisper`.
+- Endpoints: `POST /detect-language`, `POST /transcribe`, `GET /health`.
+- Descarga: catálogo `whisper` del `make setup-models`.
+- Validación: `WhisperModel("dropbox-dash/faster-whisper-large-v3-turbo", download_root="models/whisper", local_files_only=True)` offline; `curl -f http://localhost:8080/health`.
+
+### 4b. Qwen/Qwen3-ASR-1.7B + Qwen/Qwen3-ForcedAligner-0.6B
+
+- Fuente: `https://huggingface.co/Qwen/Qwen3-ASR-1.7B` (revisión `7278e1e`) y `https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B` (revisión `c7cbfc2`).
+- Ruta host: `models/qwen3-asr-1.7b/` y `models/qwen3-forcedaligner-0.6b/` (snapshot plano).
+- Montaje `deploy/docker/docker-compose.gpu.yml:qwen-asr`: `models-data:/models:ro` con `ASR_MODEL_PATH=/models/qwen3-asr-1.7b` y `ALIGNER_MODEL_PATH=/models/qwen3-forcedaligner-0.6b`.
+- Env del servicio: `DEVICE=cuda`, `DTYPE=bfloat16`, `CHUNK_SECONDS=30` (trozos de 30 s: con trozos largos el modelo puede entrar en bucle y perder texto). Env del audio-worker: `QWEN_URLS`, `QWEN_TIMEOUT`, `QWEN_MAX_RETRIES`.
+- Endpoints: `POST /transcribe` (mismo contrato que whisper), `GET /health`.
+- Descarga: catálogo `qwen-asr` del `make setup-models` (arrastra el alineador).
+- Validación: `curl -f http://localhost:8080/health` dentro de la red `backend`; un audio en chino debe registrar `Transcribing … in zh with qwen` en el audio-worker.
 
 ### 5. Docling artifacts + imágenes
 
@@ -165,7 +187,7 @@ Notas:
 ```bash
 # 0. Requisitos host: Docker, bash, curl, python3, espacio (~12GB esenciales)
 make setup-models
-# → deploy/docker/download_models.py (catálogo elegible: gliner, whisper, docling)
+# → deploy/docker/download_models.py (catálogo elegible: gliner, whisper, qwen-asr, docling)
 #   descargas HF en contenedor python:3.10-slim (host no necesita pip)
 #   gliner arma dirs planos con assets vendidos; whisper seed con shards CAS
 #   Manifiesto: models/MANIFEST.txt (ruta relativa + sha256)
@@ -180,7 +202,7 @@ make models-verify
 
 ```bash
 docker run --network=none entities-worker            # falla si GLiNER/DeBERTa no están
-python -c "from faster_whisper import WhisperModel; WhisperModel('models/whisper/large-v2', local_files_only=True)"
+python -c "from faster_whisper import WhisperModel; WhisperModel('dropbox-dash/faster-whisper-large-v3-turbo', download_root='models/whisper', local_files_only=True)"
 curl -f http://localhost:5001/model/list  # Docling artifacts
 ```
 

@@ -6,7 +6,8 @@ Leer junto a `docs/MODELS.md` (qué se descarga) y `docs/GPU.md` (cómo se valid
 |---|---|---|---|---|---|
 | Docling-serve (CPU) | `quay.io/docling-project/docling-serve:latest` | — | — | — | artifacts externos `models/docling/` si CPU |
 | Docling-serve (GPU) | `quay.io/docling-project/docling-serve:cu128-0.12.0` | CUDA 12.8 | — | Host CUDA 12.8 compatible | Override `deploy/docker/docker-compose.gpu.yml` |
-| Faster-Whisper | `Systran/faster-whisper-large-v2` (+ `tiny…large-v3` intercambiables) | CPU `int8` / CUDA `float16` | `python:3.10-slim` (whisper) | `ffmpeg` | `MODEL_SIZE=large-v2`, `MODEL_PATH=/models/whisper` |
+| Faster-Whisper | `faster-whisper==1.2.1`, `ctranslate2==4.9.0`; `dropbox-dash/faster-whisper-large-v3-turbo` | CPU `int8` / CUDA `int8` (cuBLAS 12.8, imagen con `CUDA=true`) | `python:3.10-slim` (whisper) | `ffmpeg`; GPU: host compatible con CUDA 12.8 | `MODEL_SIZE=$WHISPER_MODEL`, `MODEL_PATH=/models/whisper` |
+| Qwen3-ASR | `qwen-asr==0.0.6`, `torch==2.11.0+cu128`; `Qwen/Qwen3-ASR-1.7B@7278e1e` + `Qwen/Qwen3-ForcedAligner-0.6B@c7cbfc2` | solo CUDA, `bfloat16` (overlay GPU) | `python:3.12-slim` (qwen-asr) | `ffmpeg`; host compatible con CUDA 12.8; probado con driver 570 en una L40 | `ASR_MODEL_PATH`, `ALIGNER_MODEL_PATH` |
 | GLiNER / DeBERTa | `urchade/gliner_small-v2.1` + `microsoft/deberta-v3-small` | CPU / CUDA (entities-worker) | 3.11 | `torch` compatible con CUDA | Validados con `Glb ner.from_pretrained` `local_files_only=True` |
 | BGE-M3 | `BAAI/bge-m3` (remoto) | backend externo | 3.11 | — | `POST /v1/embeddings` (`EMBEDDINGS_BASE_URL`/`EMBEDDINGS_MODEL`/`EMBEDDINGS_DIMENSION`); sin modelo local |
 | Image / Inference LLM | `OCR_MODEL` + `IMAGE_MODEL` + `INFERENCE_MODEL` en sus `*_BASE_URL` (Ollama/vLLM) | externo al bundle | — | — | OpenAI-compat `/v1/chat/completions` (image resize `MAX_IMAGE_DIM=1024`) |

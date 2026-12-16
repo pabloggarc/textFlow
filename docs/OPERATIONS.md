@@ -25,6 +25,19 @@ Los jobs en vuelo usan el DAG de `configs/pipeline.json` fijado en la imagen. El
 3. Deploy: nuevas imágenes (orchestrator con `pipeline_version`, workers con `configs/pipeline.json` actualizado).
 4. Resume admission y smoke `GET /v1/documents/:id` con job `+ features=["inferences"]`.
 
+### Audio: transcripción por idioma
+
+El audio-worker detecta el idioma con `POST /detect-language` de `whisper` y
+manda el chino a `qwen-asr` si está desplegado. Al actualizar:
+
+1. Modelos: `MODELS="whisper" make setup-models` (large-v3-turbo); con GPU,
+   `MODELS="whisper qwen-asr"`. Después `make models-sync`.
+2. Despliega juntos `orchestrator`, `whisper` y `audio-worker`: con una imagen
+   de `whisper` anterior, `/detect-language` responde 404 y el trabajo falla.
+3. Con GPU, usa `docker-compose.gpu.yml`: construye `whisper` con CUDA y añade
+   `qwen-asr`. CPU y GPU comparten la etiqueta de `whisper`: reconstruye al cambiar.
+4. Para seguir con large-v2 (staging anterior), `WHISPER_MODEL=large-v2`.
+
 ### Rollback
 
 Cualquier `dist/` previo es self-contained (`images/*.tar.gz`, `models.tar.gz`, `config/`, `install.sh`, `MANIFEST.txt`). Reinstalar:
@@ -39,7 +52,7 @@ docker compose up -d --force-recreate
 ## Bundle & transferencia
 
 ```
-make package                      # produce dist/ (offline, 43+ GB con large-v2+docling)
+make package                      # produce dist/ (offline; el tamaño depende de modelos e imágenes)
 bash deploy/package/verify-bundle.sh [--dist dist]
 make deploy HOST=10.0.0.5          # rsync dist/ al target
 ssh $HOST "bash ~/…/dist/install.sh"

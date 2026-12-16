@@ -7,7 +7,34 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Added
+- Audio: detección de idioma (`POST /detect-language` en whisper) y campo opcional
+  `language` en `POST /v1/documents/upload` (y `--language` en `tools/client`). Un
+  código desconocido devuelve `400 invalid_language`.
+- Servicio `qwen-asr` (Qwen3-ASR-1.7B + Qwen3-ForcedAligner-0.6B) para el chino
+  (`zh`, `yue`), solo con `docker-compose.gpu.yml`. Descarga con
+  `MODELS=qwen-asr make setup-models`.
+- whisper en GPU con `docker-compose.gpu.yml` (imagen con `CUDA=true`, cuBLAS 12.8).
+
+### Changed
+- whisper pasa de `large-v2` a `large-v3-turbo`
+  (`dropbox-dash/faster-whisper-large-v3-turbo`): hay que descargarlo con
+  `MODELS=whisper make setup-models` + `make models-sync`. Con un staging anterior,
+  `WHISPER_MODEL=large-v2` mantiene el modelo antiguo.
+- El audio-worker elige el motor según el idioma y ya no envía `diarize` a whisper.
+  `whisper` y `audio-worker` deben desplegarse a la vez.
+- `ctranslate2==4.9.0` fijado en whisper.
+- `download_models.py` admite revisión fijada y descarga directa a `models/<dir>/`
+  (Qwen), y calcula el sha256 del manifiesto por bloques.
+
 ### Fixed
+- Offsets de los chunks de audio: eran índices de segmento y ahora son posiciones
+  de carácter. Las entidades de los chunks posteriores al primero salían desplazadas.
+- `AUDIO_CHUNK_MAX_CHARS` se ignoraba.
+- El chunker de audio cuenta los espacios entre segmentos: ya no crea chunks
+  sobrantes partidos a media palabra.
+- El cliente de audio no reintenta un `ReadTimeout`: whisper seguía transcribiendo
+  y cada reintento repetía el trabajo.
 - `docs/API.md` sincronizada con el código: nombres de evento SSE, campos inexistentes
   (`results_url`, `error_detail`, `detail`), estados de job, tipos de fichero aceptados,
   `DELETE /v1/documents/{id}` que no estaba documentado, tabla de errores y nombres de
