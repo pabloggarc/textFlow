@@ -4,7 +4,7 @@ import os
 from typing import Any, Dict
 
 import aio_pika
-from segment_chunker import SegmentChunker
+from segment_chunker import SegmentChunker, segment_offsets
 from transcription import TranscriptionFlow
 
 from pkg.audio_client.client import TranscriptionClientPool
@@ -123,8 +123,15 @@ class AudioWorker(BaseAsyncWorker):
                     "audio_segments",
                     json.dumps(
                         [
-                            {"start": s.start, "end": s.end, "text": s.text, "speaker": s.speaker}
-                            for s in result.segments
+                            {
+                                "start": s.start,
+                                "end": s.end,
+                                "start_offset": start_offset,
+                                "end_offset": end_offset,
+                                "text": s.text,
+                                "speaker": s.speaker,
+                            }
+                            for s, (start_offset, end_offset) in zip(result.segments, segment_offsets(result.segments))
                         ]
                     ),
                 )
