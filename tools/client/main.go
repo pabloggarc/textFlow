@@ -221,6 +221,7 @@ func main() {
 		timeoutStr                 string
 		resumeJobID                string
 		diarizeEnabled             bool
+		language                   string
 		profile                    string
 		profileSet                 bool
 	)
@@ -309,6 +310,14 @@ func main() {
 			i++
 		case "--diarize":
 			diarizeEnabled = true
+		case "--language":
+			if i+1 >= len(args) {
+				fmt.Println("Error: --language requires a value (es, ru, zh...)")
+				printUsage()
+				os.Exit(1)
+			}
+			language = args[i+1]
+			i++
 		default:
 			fmt.Printf("Unknown argument: %s\n", args[i])
 			printUsage()
@@ -439,7 +448,7 @@ func main() {
 
 		fmt.Printf("\nResults saved to: %s\n", outputFile)
 	} else {
-		jobID, err := uploadDocument(ctx, apiURL, inputFile, inferencesEnabled, inferenceEmbeddingsEnabled, webhookURL, webhookSecret, diarizeEnabled, profile)
+		jobID, err := uploadDocument(ctx, apiURL, inputFile, inferencesEnabled, inferenceEmbeddingsEnabled, webhookURL, webhookSecret, diarizeEnabled, language, profile)
 		if err != nil {
 			fmt.Printf("Error uploading document: %v\n", err)
 			os.Exit(1)
@@ -487,6 +496,7 @@ func printUsage() {
 	fmt.Println("  --webhook-secret <secret>   Secret for webhook signature verification")
 	fmt.Println("  -p, --profile <rag|full>   Processing profile (default: full)")
 	fmt.Println("  --diarize                  Enable speaker diarization for audio files (Whisper)")
+	fmt.Println("  --language <code>          Language of an audio file (es, ru, zh...); detected if omitted")
 	fmt.Println("  --sse                      Use SSE streaming instead of polling")
 	fmt.Println("  --timeout <duration>       Timeout for entire operation (default: 1h)")
 	fmt.Println("  -b, --batch [file]         Batch processing mode (reads JSON file with documents)")
@@ -510,6 +520,7 @@ func printUsage() {
 	fmt.Println("Audio Files (MP3, WAV, M4A, OGG):")
 	fmt.Println("  client -i /path/to/audio.mp3 -o output.json")
 	fmt.Println("  client -i /path/to/audio.wav -o output.json --diarize")
+	fmt.Println("  client -i /path/to/audio.wav -o output.json --language ru")
 	fmt.Println("")
 	fmt.Println("Image Files (JPG, JPEG, PNG):")
 	fmt.Println("  client -i /path/to/image.jpg -o output.json")
@@ -523,7 +534,7 @@ func printUsage() {
 	fmt.Println("  client -b documents.json -o results.json -w https://myapp.com/webhook")
 }
 
-func uploadDocument(ctx context.Context, apiURL string, inputFile string, inferencesEnabled bool, inferenceEmbeddingsEnabled bool, webhookURL, webhookSecret string, diarizeEnabled bool, profile string) (string, error) {
+func uploadDocument(ctx context.Context, apiURL string, inputFile string, inferencesEnabled bool, inferenceEmbeddingsEnabled bool, webhookURL, webhookSecret string, diarizeEnabled bool, language string, profile string) (string, error) {
 	if strings.HasPrefix(inputFile, "http://") || strings.HasPrefix(inputFile, "https://") {
 		ext := strings.ToLower(filepath.Ext(inputFile))
 		if audioExtensions[ext] || imageExtensions[ext] {
@@ -534,7 +545,7 @@ func uploadDocument(ctx context.Context, apiURL string, inputFile string, infere
 	if !strings.HasPrefix(inputFile, "http://") && !strings.HasPrefix(inputFile, "https://") {
 		ext := strings.ToLower(filepath.Ext(inputFile))
 		if audioExtensions[ext] || imageExtensions[ext] {
-			return uploadFileMultipart(ctx, apiURL, inputFile, ext, diarizeEnabled, webhookURL, inferencesEnabled, inferenceEmbeddingsEnabled, profile)
+			return uploadFileMultipart(ctx, apiURL, inputFile, ext, diarizeEnabled, language, webhookURL, inferencesEnabled, inferenceEmbeddingsEnabled, profile)
 		}
 	}
 
@@ -684,7 +695,7 @@ func downloadAndEncode(ctx context.Context, fileURL string) (string, string, err
 	return encoded, filename, nil
 }
 
-func uploadFileMultipart(ctx context.Context, apiURL string, filePath string, ext string, diarizeEnabled bool, webhookURL string, inferencesEnabled bool, inferenceEmbeddingsEnabled bool, profile string) (string, error) {
+func uploadFileMultipart(ctx context.Context, apiURL string, filePath string, ext string, diarizeEnabled bool, language string, webhookURL string, inferencesEnabled bool, inferenceEmbeddingsEnabled bool, profile string) (string, error) {
 	fmt.Printf("Uploading %s file via multipart: %s\n", strings.TrimPrefix(ext, "."), filePath)
 
 	body := &bytes.Buffer{}
@@ -712,6 +723,12 @@ func uploadFileMultipart(ctx context.Context, apiURL string, filePath string, ex
 	if audioExtensions[ext] && diarizeEnabled {
 		if err := writer.WriteField("diarize", "true"); err != nil {
 			return "", fmt.Errorf("failed to write diarize field: %w", err)
+		}
+	}
+
+	if audioExtensions[ext] && language != "" {
+		if err := writer.WriteField("language", language); err != nil {
+			return "", fmt.Errorf("failed to write language field: %w", err)
 		}
 	}
 

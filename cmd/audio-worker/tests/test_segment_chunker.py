@@ -49,6 +49,25 @@ class TestSegmentChunker:
 
         assert len(chunks) > 1
 
+    @pytest.mark.parametrize("max_chars", [20, 45, 1500])
+    def test_offsets_are_character_positions_in_text(self, max_chars):
+        """Test every chunk is the slice of the transcript text given by its offsets."""
+        texts = ["Buenas tardes.", "Hoy vamos a hablar de Puno, donde nació mi abuela.", "Y luego se fue a Lima."]
+        segments = [AudioSegment(start=float(i), end=float(i + 1), text=text) for i, text in enumerate(texts)]
+        result = TranscriptionResult(text=" ".join(texts), segments=segments)
+        chunks = SegmentChunker(max_chars=max_chars).chunk(result)
+
+        assert [result.text[c["start_offset"] : c["end_offset"]] for c in chunks] == [c["text"] for c in chunks]
+
+    def test_spaces_between_segments_count_towards_max_chars(self):
+        """Test a segment that only fits without the joining spaces starts a new chunk instead of being cut."""
+        texts = ["Sí.", "Claro que sí.", "Vale.", "Muy bien."]
+        segments = [AudioSegment(start=float(i), end=float(i + 1), text=text) for i, text in enumerate(texts)]
+        result = TranscriptionResult(text=" ".join(texts), segments=segments)
+        chunks = SegmentChunker(max_chars=30).chunk(result)
+
+        assert [c["text"] for c in chunks] == ["Sí. Claro que sí. Vale.", "Muy bien."]
+
     def test_output_format_matches_chunk_text(self):
         """Test output format matches chunk_text() structure."""
         result = TranscriptionResult(text="Sample text for chunking")

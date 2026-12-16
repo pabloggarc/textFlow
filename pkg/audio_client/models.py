@@ -11,6 +11,12 @@ class AudioSegment:
 
 
 @dataclass
+class LanguageDetection:
+    language: str
+    probability: float
+
+
+@dataclass
 class TranscriptionResult:
     text: str
     language: Optional[str] = None

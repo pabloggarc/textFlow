@@ -5,9 +5,9 @@ from typing import Any, Dict
 
 import aio_pika
 from segment_chunker import SegmentChunker
+from transcription import TranscriptionFlow
 
-from pkg.audio_client.client import WhisperClientPool
-from pkg.audio_client.exceptions import WhisperServiceError
+from pkg.audio_client.client import TranscriptionClientPool
 from pkg.worker_common.artifact_store import STORE
 from pkg.worker_common.async_base import BaseAsyncWorker
 from pkg.worker_common.inference_dispatch import (
@@ -24,6 +24,7 @@ from pkg.worker_common.security import validate_upload_path
 QUEUE_NAME = os.getenv("AUDIO_QUEUE", "audio")
 METRICS_PORT = int(os.getenv("METRICS_PORT", "8005"))
 MAX_AUDIO_SIZE_MB = int(os.getenv("MAX_AUDIO_SIZE_MB", "500"))
+AUDIO_CHUNK_MAX_CHARS = int(os.getenv("AUDIO_CHUNK_MAX_CHARS", "1500"))
 UPLOAD_PATH = os.getenv("UPLOAD_PATH", "/app/data/uploads")
 
 
@@ -34,8 +35,10 @@ class AudioWorker(BaseAsyncWorker):
             queue_name=QUEUE_NAME,
             metrics_port=METRICS_PORT,
         )
-        self.whisper_pool = WhisperClientPool()
-        self.chunker = SegmentChunker()
+        whisper = TranscriptionClientPool("whisper", "http://whisper:9666")
+        qwen = TranscriptionClientPool("qwen", "http://qwen-asr:8080") if os.getenv("QWEN_URLS") else None
+        self.transcription = TranscriptionFlow(whisper=whisper, qwen=qwen)
+        self.chunker = SegmentChunker(max_chars=AUDIO_CHUNK_MAX_CHARS)
         self.pipeline = PipelineDefinition.load()
 
     async def _dispatch_inferences(self, job_id: str, chunks: list) -> int:
@@ -82,11 +85,10 @@ class AudioWorker(BaseAsyncWorker):
             loop = asyncio.get_event_loop()
             result = await loop.run_in_executor(
                 None,
-                lambda: self.whisper_pool.transcribe(
+                lambda: self.transcription.transcribe(
                     audio_bytes=audio_bytes,
                     filename=message.get("filename", "audio"),
                     language=message.get("language"),
-                    diarize=message.get("diarize", False),
                 ),
             )
 

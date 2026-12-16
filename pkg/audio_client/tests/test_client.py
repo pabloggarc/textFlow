@@ -5,18 +5,18 @@ from unittest.mock import patch, MagicMock
 import pytest
 import requests
 
-from pkg.audio_client.client import WhisperClientPool
-from pkg.audio_client.exceptions import WhisperServiceError
-from pkg.audio_client.models import AudioSegment, TranscriptionResult
+from pkg.audio_client.client import TranscriptionClientPool
+from pkg.audio_client.exceptions import TranscriptionServiceError
+from pkg.audio_client.models import AudioSegment, LanguageDetection, TranscriptionResult
 
 
-class TestWhisperClientPool:
-    """Tests for WhisperClientPool."""
+class TestTranscriptionClientPool:
+    """Tests for TranscriptionClientPool."""
 
     def test_default_url(self):
         """Test default URL is used when env var not set."""
         with patch.dict("os.environ", {}, clear=False):
-            client = WhisperClientPool()
+            client = TranscriptionClientPool("whisper", "http://whisper:9666")
             assert "http://whisper:9666" in client._urls
 
     def test_custom_urls(self):
@@ -26,7 +26,7 @@ class TestWhisperClientPool:
             {"WHISPER_URLS": "http://whisper-1:9000,http://whisper-2:9000"},
             clear=False,
         ):
-            client = WhisperClientPool()
+            client = TranscriptionClientPool("whisper", "http://whisper:9666")
             assert len(client._urls) == 2
             assert client._urls[0] == "http://whisper-1:9000"
             assert client._urls[1] == "http://whisper-2:9000"
@@ -38,7 +38,7 @@ class TestWhisperClientPool:
             {"WHISPER_URLS": "http://whisper-1:9000,http://whisper-2:9000"},
             clear=False,
         ):
-            client = WhisperClientPool()
+            client = TranscriptionClientPool("whisper", "http://whisper:9666")
             urls = []
             for _ in range(4):
                 urls.append(client._next_url())
@@ -54,7 +54,7 @@ class TestWhisperClientPool:
             {"WHISPER_URLS": "http://whisper-1:9000,http://whisper-2:9000"},
             clear=False,
         ):
-            client = WhisperClientPool()
+            client = TranscriptionClientPool("whisper", "http://whisper:9666")
             errors = []
 
             def access_url():
@@ -88,7 +88,7 @@ class TestWhisperClientPool:
 
         mocker.patch("requests.post", return_value=mock_response)
 
-        client = WhisperClientPool()
+        client = TranscriptionClientPool("whisper", "http://whisper:9666")
         result = client.transcribe(
             audio_bytes=b"fake audio",
             filename="test.mp3",
@@ -128,7 +128,7 @@ class TestWhisperClientPool:
             },
             clear=False,
         ):
-            client = WhisperClientPool()
+            client = TranscriptionClientPool("whisper", "http://whisper:9666")
             result = client.transcribe(
                 audio_bytes=b"audio",
                 filename="test.mp3",
@@ -147,12 +147,40 @@ class TestWhisperClientPool:
             {"WHISPER_URLS": "http://whisper-1:8080", "WHISPER_MAX_RETRIES": "1"},
             clear=False,
         ):
-            client = WhisperClientPool()
-            with pytest.raises(WhisperServiceError):
+            client = TranscriptionClientPool("whisper", "http://whisper:9666")
+            with pytest.raises(TranscriptionServiceError):
                 client.transcribe(
                     audio_bytes=b"audio",
                     filename="test.mp3",
                 )
+
+    def test_read_timeout_is_not_retried(self, mocker):
+        """Test a read timeout fails at once: the service is still transcribing and a retry would repeat the work."""
+        mock_post = mocker.patch("requests.post", side_effect=requests.exceptions.ReadTimeout("read timed out"))
+
+        with patch.dict("os.environ", {"WHISPER_URLS": "http://whisper-1:8080", "WHISPER_MAX_RETRIES": "3"}):
+            client = TranscriptionClientPool("whisper", "http://whisper:9666")
+            with pytest.raises(TranscriptionServiceError):
+                client.transcribe(audio_bytes=b"audio", filename="test.mp3")
+
+        assert mock_post.call_count == 1
+
+    def test_connection_error_is_retried(self, mocker):
+        """Test a connection error is still retried."""
+        mock_success = MagicMock()
+        mock_success.status_code = 200
+        mock_success.json.return_value = {"text": "ok", "language": "es", "duration": 1.0}
+        mock_post = mocker.patch(
+            "requests.post", side_effect=[requests.exceptions.ConnectionError("refused"), mock_success]
+        )
+        mocker.patch("time.sleep")
+
+        with patch.dict("os.environ", {"WHISPER_URLS": "http://whisper-1:8080", "WHISPER_MAX_RETRIES": "3"}):
+            client = TranscriptionClientPool("whisper", "http://whisper:9666")
+            result = client.transcribe(audio_bytes=b"audio", filename="test.mp3")
+
+        assert result.text == "ok"
+        assert mock_post.call_count == 2
 
     def test_transcribe_no_segments(self, mocker):
         """Test fallback to simple chunking when no segments."""
@@ -166,7 +194,7 @@ class TestWhisperClientPool:
 
         mocker.patch("requests.post", return_value=mock_response)
 
-        client = WhisperClientPool()
+        client = TranscriptionClientPool("whisper", "http://whisper:9666")
         result = client.transcribe(
             audio_bytes=b"audio",
             filename="test.mp3",
@@ -183,7 +211,7 @@ class TestWhisperClientPool:
             {"WHISPER_TIMEOUT": "120"},
             clear=False,
         ):
-            client = WhisperClientPool()
+            client = TranscriptionClientPool("whisper", "http://whisper:9666")
             assert client._timeout == 120
 
     def test_transcribe_sends_audio_field(self, mocker):
@@ -197,7 +225,7 @@ class TestWhisperClientPool:
         }
         mock_post = mocker.patch("requests.post", return_value=mock_response)
 
-        client = WhisperClientPool()
+        client = TranscriptionClientPool("whisper", "http://whisper:9666")
         client.transcribe(audio_bytes=b"audio data", filename="test.mp3", language="es")
 
         call_kwargs = mock_post.call_args
@@ -217,9 +245,53 @@ class TestWhisperClientPool:
         }
         mocker.patch("requests.post", return_value=mock_response)
 
-        client = WhisperClientPool()
+        client = TranscriptionClientPool("whisper", "http://whisper:9666")
         result = client.transcribe(audio_bytes=b"audio", filename="test.mp3")
 
         assert result.duration_seconds == 42.7, (
             "duration from API response must be mapped to duration_seconds"
         )
+
+    def test_detect_language(self, mocker):
+        """Test language detection posts the audio to /detect-language and parses the answer."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {"language": "es", "probability": 0.97}
+        mock_post = mocker.patch("requests.post", return_value=mock_response)
+
+        with patch.dict("os.environ", {"WHISPER_URLS": "http://whisper-1:8080"}):
+            client = TranscriptionClientPool("whisper", "http://whisper:9666")
+            detection = client.detect_language(audio_bytes=b"audio", filename="test.wav")
+
+        assert detection == LanguageDetection(language="es", probability=0.97)
+        assert mock_post.call_args.args[0] == "http://whisper-1:8080/detect-language"
+        assert mock_post.call_args.kwargs["files"] == {"audio": ("test.wav", b"audio")}
+
+    def test_detect_language_retries_server_errors(self, mocker):
+        """Test language detection is retried like transcription when whisper answers 5xx."""
+        mock_error = MagicMock()
+        mock_error.status_code = 503
+        mock_success = MagicMock()
+        mock_success.status_code = 200
+        mock_success.json.return_value = {"language": "ru", "probability": 0.8}
+        mock_post = mocker.patch("requests.post", side_effect=[mock_error, mock_success])
+        mocker.patch("time.sleep")
+
+        with patch.dict("os.environ", {"WHISPER_URLS": "http://whisper-1:8080", "WHISPER_MAX_RETRIES": "3"}):
+            client = TranscriptionClientPool("whisper", "http://whisper:9666")
+            detection = client.detect_language(audio_bytes=b"audio", filename="test.wav")
+
+        assert detection.language == "ru"
+        assert mock_post.call_count == 2
+
+    def test_service_name_sets_env_prefix_and_error(self, mocker):
+        """Test a qwen client reads QWEN_* variables and names Qwen in its errors."""
+        mocker.patch("requests.post", side_effect=requests.exceptions.ReadTimeout("read timed out"))
+
+        with patch.dict("os.environ", {"QWEN_URLS": "http://qwen-1:8080,http://qwen-2:8080", "QWEN_TIMEOUT": "900"}):
+            client = TranscriptionClientPool("qwen", "http://qwen-asr:8080")
+            with pytest.raises(TranscriptionServiceError, match="^Qwen: no answer within 900s"):
+                client.transcribe(audio_bytes=b"audio", filename="test.wav", language="zh")
+
+        assert client._urls == ["http://qwen-1:8080", "http://qwen-2:8080"]
+

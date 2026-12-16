@@ -41,10 +41,14 @@ HF_HUB_PIN = "huggingface_hub==2.1.1"
 
 # Sólo modelos de fichero local. Los endpoint-resolved viven en
 # ENDPOINT_RESOLVED (documentación, no descargables).
+WHISPER_REPO = "dropbox-dash/faster-whisper-large-v3-turbo"
+
 CATALOG = {
     "gliner": "Entidades GLiNER — pesos urchade/gliner_small-v2.1 (~583MB) y "
     "backbone deberta-v3-small (~274MB); ifs planos montados desde assets vendidos",
-    "whisper": "Audio faster-whisper-large-v2 — Systran/faster-whisper-large-v2 (~3GB)",
+    "whisper": f"Audio faster-whisper-large-v3-turbo — {WHISPER_REPO} (~1.6GB)",
+    "qwen-asr": "Audio en chino con GPU — Qwen/Qwen3-ASR-1.7B (~4.7GB) y su alineador "
+    "Qwen/Qwen3-ForcedAligner-0.6B (~1.8GB)",
     "docling": "Artefactos del docling-serve ~900MB (vía docker desde imagen)",
 }
 
@@ -60,9 +64,12 @@ ENDPOINT_RESOLVED = {
 # dependencias automáticas: seleccionar X arrastra estas claves
 MODEL_DEPENDENCIES = {
     "gliner": {"gliner_deberta_tokenizer"},
+    "qwen-asr": {"qwen-forcedaligner"},
 }
 
-# trabajos HF ejecutados dentro del contenedor (deben declarar su repo HF)
+# trabajos HF ejecutados dentro del contenedor (deben declarar su repo HF).
+# Opcionales: revision (commit fijado) y local_dir (descarga directa a
+# models/<local_dir>/, sin caché ni ensamblado: una sola copia en staging)
 HF_JOBS = {
     "gliner_deberta_tokenizer": {
         "repo": "microsoft/deberta-v3-small",
@@ -73,8 +80,40 @@ HF_JOBS = {
         "required": ["gliner_config.json", "pytorch_model.bin"],
     },
     "whisper": {
-        "repo": "Systran/faster-whisper-large-v2",
-        "required": ["config.json", "model.bin", "tokenizer.json", "vocabulary.txt"],
+        "repo": WHISPER_REPO,
+        "required": ["config.json", "model.bin", "preprocessor_config.json", "tokenizer.json", "vocabulary.json"],
+    },
+    "qwen-asr": {
+        "repo": "Qwen/Qwen3-ASR-1.7B",
+        "revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+        "local_dir": "qwen3-asr-1.7b",
+        "required": [
+            "chat_template.json",
+            "config.json",
+            "generation_config.json",
+            "merges.txt",
+            "model-00001-of-00002.safetensors",
+            "model-00002-of-00002.safetensors",
+            "model.safetensors.index.json",
+            "preprocessor_config.json",
+            "tokenizer_config.json",
+            "vocab.json",
+        ],
+    },
+    "qwen-forcedaligner": {
+        "repo": "Qwen/Qwen3-ForcedAligner-0.6B",
+        "revision": "c7cbfc2048c462b0d63a45797104fc9db3ad62b7",
+        "local_dir": "qwen3-forcedaligner-0.6b",
+        "required": [
+            "chat_template.json",
+            "config.json",
+            "generation_config.json",
+            "merges.txt",
+            "model.safetensors",
+            "preprocessor_config.json",
+            "tokenizer_config.json",
+            "vocab.json",
+        ],
     },
 }
 
@@ -145,24 +184,35 @@ def interactive_selection() -> list[str]:
 # ----------------------- ejecución HF (contenedor) --------------------------
 
 
-def hf_download(job: str, repo: str, required: list[str]) -> bool:
-    """Descarga idempotente de un repo HF; integridad vs su set mínimo."""
-    from huggingface_hub import snapshot_download
+def hf_download(
+    job: str, repo: str, required: list[str], revision: str | None = None, local_dir: str | None = None
+) -> bool:
+    """Descarga idempotente de un repo HF; integridad vs su set mínimo.
 
-    repo_dir = HF_CACHE_DIR / "hub" / f"models--{repo.replace('/', '--')}"
-    snapshots_dir = repo_dir / "snapshots"
+    Con local_dir descarga directa a models/<local_dir>/ (sin caché HF ni copia posterior).
+    """
+    from huggingface_hub import snapshot_download
 
     def snapshot_complete(dir_: Path) -> bool:
         return dir_.is_dir() and all((dir_ / f).exists() for f in required)
 
-    if snapshots_dir.is_dir():
-        for snap in sorted(snapshots_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-            if snapshot_complete(snap):
-                print(f"✓ {repo}: snapshot completo ya en staging ({snap.name})")
-                return True
+    if local_dir:
+        target = STAGING_DIR / local_dir
+        if snapshot_complete(target):
+            print(f"✓ {repo}: completo ya en staging ({local_dir}/)")
+            return True
+        destination = {"local_dir": target}
+    else:
+        snapshots_dir = HF_CACHE_DIR / "hub" / f"models--{repo.replace('/', '--')}" / "snapshots"
+        if snapshots_dir.is_dir():
+            for snap in sorted(snapshots_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+                if snapshot_complete(snap):
+                    print(f"✓ {repo}: snapshot completo ya en staging ({snap.name})")
+                    return True
+        destination = {"cache_dir": HF_CACHE_DIR / "hub"}
 
     try:
-        snap = Path(snapshot_download(repo, cache_dir=HF_CACHE_DIR / "hub"))
+        snap = Path(snapshot_download(repo, revision=revision, **destination))
     except Exception as exc:
         print(f"✗ {repo}: descarga falló: {exc}")
         return False
@@ -177,7 +227,7 @@ def hf_download(job: str, repo: str, required: list[str]) -> bool:
 
 def run_hf_jobs(jobs: list[str]) -> bool:
     """Descarga HF dentro del contenedor (modo interno --only)."""
-    results = [hf_download(name, HF_JOBS[name]["repo"], HF_JOBS[name]["required"]) for name in jobs]
+    results = [hf_download(name, **HF_JOBS[name]) for name in jobs]
     return all(results)
 
 
@@ -296,7 +346,7 @@ def seed_whisper() -> None:
     huggingface_hub 2.x guarda blobs grandes en shards compartidos fuera del
     dir por-modelo; copia el árbol y trae cada shard colgado.
     """
-    repo = "Systran/faster-whisper-large-v2"
+    repo = WHISPER_REPO
     hub_dir = HF_CACHE_DIR / "hub" / f"models--{repo.replace('/', '--')}"
     if not hub_dir.is_dir():
         sys.exit(f"Snapshot de {repo} ausente. Ejecuta make setup-models.")
@@ -319,8 +369,11 @@ def write_manifest() -> None:
     for f in sorted(STAGING_DIR.rglob("*")):
         if not f.is_file() or f.name == "MANIFEST.txt":
             continue
-        digest = hashlib.sha256(f.read_bytes()).hexdigest()
-        lines.append(f"  {f.relative_to(STAGING_DIR)}  sha256:{digest}")
+        digest = hashlib.sha256()
+        with f.open("rb") as stream:
+            for block in iter(lambda: stream.read(1 << 20), b""):
+                digest.update(block)
+        lines.append(f"  {f.relative_to(STAGING_DIR)}  sha256:{digest.hexdigest()}")
     manifest = STAGING_DIR / "MANIFEST.txt"
     if manifest.exists() or manifest.is_symlink():
         manifest.unlink()  # manifest previos pueden ser r--r--r--

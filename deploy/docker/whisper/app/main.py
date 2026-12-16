@@ -3,9 +3,10 @@ import logging
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
-from faster_whisper import WhisperModel
+from faster_whisper import WhisperModel, decode_audio
+from faster_whisper.vad import VadOptions
 
-from app.models import TranscribeResponse, HealthResponse, Segment
+from app.models import DetectLanguageResponse, TranscribeResponse, HealthResponse, Segment
 
 logging.basicConfig(
     level=logging.INFO,
@@ -15,8 +16,9 @@ logger = logging.getLogger(__name__)
 
 DEVICE = os.getenv("DEVICE", "cpu")
 COMPUTE_TYPE = os.getenv("COMPUTE_TYPE", "int8")
-MODEL_SIZE = os.getenv("MODEL_SIZE", "large-v2")
+MODEL_SIZE = os.getenv("MODEL_SIZE", "dropbox-dash/faster-whisper-large-v3-turbo")
 MODEL_PATH = os.getenv("MODEL_PATH", "/models")
+VAD_OPTIONS = VadOptions(min_silence_duration_ms=500)
 
 app = FastAPI(title="textFlow Whisper", version="1.0.0")
 
@@ -48,6 +50,23 @@ async def health():
     )
 
 
+@app.post("/detect-language", response_model=DetectLanguageResponse)
+async def detect_language(
+    audio: UploadFile = File(..., description="Audio file"),
+):
+    try:
+        model = get_model()
+        language, probability, _ = model.detect_language(
+            audio=decode_audio(audio.file),
+            vad_filter=True,
+            vad_parameters=VAD_OPTIONS,
+        )
+        return DetectLanguageResponse(language=language, probability=probability)
+    except Exception as e:
+        logger.error(f"Language detection failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Language detection failed: {str(e)}")
+
+
 @app.post("/transcribe", response_model=TranscribeResponse)
 async def transcribe(
     audio: UploadFile = File(..., description="Audio file"),
@@ -67,7 +86,7 @@ async def transcribe(
                 language=language,
                 word_timestamps=False,
                 vad_filter=True,
-                vad_parameters=dict(min_silence_duration_ms=500),
+                vad_parameters=VAD_OPTIONS,
             )
 
             segments_list = []

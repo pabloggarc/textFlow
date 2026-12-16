@@ -668,7 +668,7 @@ services:
     environment:
     - DEVICE=${WHISPER_DEVICE:-cpu}
     - COMPUTE_TYPE=${WHISPER_COMPUTE_TYPE:-int8}
-    - MODEL_SIZE=${WHISPER_MODEL:-large-v2}
+    - MODEL_SIZE=${WHISPER_MODEL:-dropbox-dash/faster-whisper-large-v3-turbo}
     - MODEL_PATH=/models/whisper
     - PORT=8080
     deploy:

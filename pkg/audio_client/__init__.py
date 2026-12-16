@@ -1,5 +1,5 @@
-from .exceptions import WhisperServiceError
-from .models import AudioSegment, TranscriptionResult
-from .client import WhisperClientPool
+from .exceptions import TranscriptionServiceError
+from .models import AudioSegment, LanguageDetection, TranscriptionResult
+from .client import TranscriptionClientPool
 
-__all__ = ["WhisperClientPool", "WhisperServiceError", "AudioSegment", "TranscriptionResult"]
+__all__ = ["TranscriptionClientPool", "TranscriptionServiceError", "AudioSegment", "LanguageDetection", "TranscriptionResult"]

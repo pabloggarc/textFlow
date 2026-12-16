@@ -9,10 +9,11 @@ from pathlib import Path  # noqa: E402
 
 import pytest  # noqa: E402
 
-from download_models import assemble_deberta, assemble_gliner, seed_whisper  # noqa: E402
+from download_models import WHISPER_REPO, assemble_deberta, assemble_gliner, seed_whisper  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]          # deploy/
 ASSETS = ROOT / "models-assets"
+WHISPER_HUB = f"models--{WHISPER_REPO.replace('/', '--')}"
 
 
 def make_fake_cache(tmp: Path) -> Path:
@@ -30,7 +31,7 @@ def make_fake_cache(tmp: Path) -> Path:
         (db / f).write_text("x")
     (db / "pytorch_model.bin").write_bytes(b"P" * 128)
 
-    wh = cache / "models--Systran--faster-whisper-large-v2"
+    wh = cache / WHISPER_HUB
     snap = wh / "snapshots" / "cccc"
     snap.mkdir(parents=True)
     shard = cache / "blobs" / "98"          # CAS compartido a nivel hub (real)
@@ -39,7 +40,7 @@ def make_fake_cache(tmp: Path) -> Path:
     blob.write_bytes(b"M" * 256)
     (wh / "blobs").mkdir()
     os.symlink("../../blobs/98/deadbeef", wh / "blobs" / "bf2a97")
-    for f in ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt"):
+    for f in ("config.json", "model.bin", "preprocessor_config.json", "tokenizer.json", "vocabulary.json"):
         os.symlink("../../blobs/bf2a97", snap / f)
     return cache
 
@@ -54,7 +55,7 @@ def test_staging_dir_env_override(tmp_path, monkeypatch):
     dm.STAGING_DIR = stage
     dm.HF_CACHE_DIR = hub.parent                # tmp/huggingface_cache
     dm.seed_whisper()
-    assert (stage / "whisper" / "models--Systran--faster-whisper-large-v2").is_dir()
+    assert (stage / "whisper" / WHISPER_HUB).is_dir()
 
 
 def test_write_manifest_lists_staging_files(tmp_path, monkeypatch):
@@ -70,6 +71,21 @@ def test_write_manifest_lists_staging_files(tmp_path, monkeypatch):
     txt = mf.read_text()
     assert "gliner-small-v2.1/pytorch_model.bin" in txt
     assert "sha256" in txt and "absolute" not in txt
+
+
+def test_write_manifest_hashes_large_files_in_blocks(tmp_path, monkeypatch):
+    """El sha256 del manifiesto coincide con el del fichero aunque ocupe varios bloques."""
+    import hashlib
+
+    import download_models as dm
+    stage = tmp_path / "staging"
+    (stage / "qwen3-asr-1.7b").mkdir(parents=True)
+    weights = bytes(range(256)) * 10_000
+    (stage / "qwen3-asr-1.7b" / "model.safetensors").write_bytes(weights)
+    monkeypatch.setattr(dm, "STAGING_DIR", stage)
+    dm.write_manifest()
+    expected = hashlib.sha256(weights).hexdigest()
+    assert f"qwen3-asr-1.7b/model.safetensors  sha256:{expected}" in (stage / "MANIFEST.txt").read_text()
 
 
 @pytest.fixture()
@@ -121,7 +137,7 @@ def test_deberta_flat_dir_with_vendored_special_tokens(sandbox):
 
 def test_whisper_seed_resolves_symlinks(sandbox):
     seed_whisper()
-    hub = sandbox / "whisper" / "models--Systran--faster-whisper-large-v2"
+    hub = sandbox / "whisper" / WHISPER_HUB
     assert (hub / "snapshots" / "cccc" / "model.bin").is_file()
     assert (hub / "snapshots" / "cccc" / "model.bin").read_bytes() == b"M" * 256
 
@@ -129,5 +145,5 @@ def test_whisper_seed_resolves_symlinks(sandbox):
 def test_whisper_seed_idempotent(sandbox):
     seed_whisper()
     seed_whisper()
-    assert (sandbox / "whisper" / "models--Systran--faster-whisper-large-v2" /
+    assert (sandbox / "whisper" / WHISPER_HUB /
             "snapshots" / "cccc" / "model.bin").is_file()

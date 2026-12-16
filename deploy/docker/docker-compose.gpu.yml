@@ -79,6 +79,49 @@ services:
       - DOCLING_DEVICE=cuda
       - NVIDIA_VISIBLE_DEVICES=0
 
+  whisper:
+    build:
+      args:
+        CUDA: "true"
+    runtime: nvidia
+    environment:
+      - DEVICE=cuda
+      - CUDA_VISIBLE_DEVICES=0
+      - NVIDIA_VISIBLE_DEVICES=0
+
+  audio-worker:
+    environment:
+      - QWEN_URLS=${QWEN_URLS:-http://qwen-asr:8080}
+      - QWEN_TIMEOUT=${QWEN_TIMEOUT:-300}
+      - QWEN_MAX_RETRIES=${QWEN_MAX_RETRIES:-3}
+    depends_on:
+    - qwen-asr
+
+  qwen-asr:
+    build:
+      context: ./qwen-asr
+      dockerfile: Dockerfile
+    container_name: textflow-qwen-asr
+    runtime: nvidia
+    networks:
+    - backend
+    volumes:
+    - models-data:/models:ro
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - NVIDIA_VISIBLE_DEVICES=0
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - -f
+      - http://localhost:8080/health
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
   # Vision OCR serving (vLLM): MiniCPM-V 4.5. Alternative without GPU hardware:
   # point VISION_LLM_BASE_URL at any external OpenAI-compatible backend and
   # skip this service entirely.

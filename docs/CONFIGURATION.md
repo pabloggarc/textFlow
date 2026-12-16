@@ -18,8 +18,9 @@
 
 Los modelos se montan desde el volumen compartido `models-data`
 (`make models-sync`); `entities-worker` usa `HF_HOME=/models/huggingface_cache`,
-`whisper` `MODEL_PATH=/models/whisper` y `docling`
-`DOCLING_SERVE_ARTIFACTS_PATH=/models/docling`.
+`whisper` `MODEL_PATH=/models/whisper`, `qwen-asr` (solo GPU)
+`ASR_MODEL_PATH=/models/qwen3-asr-1.7b` y `ALIGNER_MODEL_PATH=/models/qwen3-forcedaligner-0.6b`,
+y `docling` `DOCLING_SERVE_ARTIFACTS_PATH=/models/docling`.
 
 ## Admisión y límites
 
@@ -92,9 +93,12 @@ la validación SSRF bloquea rangos privados siempre.
 
 | Variable | Default | Servicio | Notas |
 |---|---|---|---|
-| `WHISPER_MODEL` | `large-v2` | whisper | `tiny…large-v3` → `Systran/faster-whisper-*` ; `MODEL_PATH=/models/whisper` |
-| `WHISPER_DEVICE / COMPUTE_TYPE` | `cpu / int8` | whisper | GPU: `cuda / float16` |
-| `WHISPER_URLS`, `TIMEOUT`, `MAX_RETRIES` | `http://whisper:8080`, `300`, `3` | audio-worker | |
+| `WHISPER_MODEL` | `dropbox-dash/faster-whisper-large-v3-turbo` | whisper | cualquier modelo de faster-whisper presente en `MODEL_PATH=/models/whisper` |
+| `WHISPER_DEVICE / COMPUTE_TYPE` | `cpu / int8` | whisper | el overlay GPU fija `DEVICE=cuda` y mantiene `int8` |
+| `WHISPER_URLS`, `TIMEOUT`, `MAX_RETRIES` | `http://whisper:8080`, `300`, `3` | audio-worker | detección de idioma y transcripción |
+| `QWEN_URLS`, `TIMEOUT`, `MAX_RETRIES` | `http://qwen-asr:8080`, `300`, `3` | audio-worker | solo con el overlay GPU; sin `QWEN_URLS`, el chino va a whisper |
+| `DEVICE / DTYPE / CHUNK_SECONDS` | `cuda / bfloat16 / 30` | qwen-asr | trozos de 30 s; con trozos largos el modelo puede perder texto |
+| `PREFETCH_COUNT` | `10` (el compose no lo fija) | audio-worker | whisper y qwen-asr atienden de una en una y la espera cuenta para el timeout: con audios largos, `PREFETCH_COUNT=1` deja la cola en RabbitMQ |
 | `AUDIO_CHUNK_MAX_CHARS` / `MAX_AUDIO_SIZE_MB` | `1500 / 500` | audio-worker | |
 | `MULTIMODAL_LLM_URLS / TIMEOUT / RETRIES` | `http://multimodal-llm:8000 / 120 / 3` | image-worker | pool del servicio image-analyzer (`/analyze` y `/describe`) |
 | `OCR_BASE_URL / OCR_MODEL` | `http://host.docker.internal:11434 / gemma4:e4b` | image-analyzer | backend LLM para OCR (`/analyze`) |

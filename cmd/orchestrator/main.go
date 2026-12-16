@@ -1062,6 +1062,15 @@ func uploadHandler(c *gin.Context) {
 		return
 	}
 
+	language, err := models.NormalizeLanguage(c.PostForm("language"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, models.ErrorResponse{
+			Error:  "invalid_language",
+			Detail: err.Error(),
+		})
+		return
+	}
+
 	// Check spreadsheet size and row limits
 	if ext == ".csv" || ext == ".xls" || ext == ".xlsx" {
 		// Check file size
@@ -1268,6 +1277,7 @@ func uploadHandler(c *gin.Context) {
 		jobMsg.ContentType = models.ContentTypeAudio
 		diarizeVal := c.PostForm("diarize")
 		jobMsg.Diarize = strings.ToLower(diarizeVal) == "true" || strings.ToLower(diarizeVal) == "1" || strings.ToLower(diarizeVal) == "yes"
+		jobMsg.Language = language
 		targetQueue = cfg.AudioQueue
 	} else if ext == ".jpg" || ext == ".jpeg" || ext == ".png" {
 		jobMsg.ContentType = models.ContentTypeImage

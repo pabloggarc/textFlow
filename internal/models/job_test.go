@@ -34,6 +34,16 @@ func TestJobMessagePipelineVersionOmittedWhenEmpty(t *testing.T) {
 	}
 }
 
+func TestJobMessageLanguageSerializes(t *testing.T) {
+	data, err := json.Marshal(JobMessage{JobID: "job-3", Language: "ru"})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if string(data) != `{"job_id":"job-3","language":"ru"}` {
+		t.Fatalf("expected language in the message, got %s", data)
+	}
+}
+
 func TestJobResultsMediaFieldsSerialize(t *testing.T) {
 	desc := "a cat sitting on a mat"
 	in := JobResults{

@@ -44,14 +44,18 @@ class SegmentChunker:
         return self._chunk_by_speaker(result.segments)
 
     def _chunk_by_speaker(self, segments: List[AudioSegment]) -> List[dict]:
-        """Merge consecutive same-speaker segments; split on max_chars."""
+        """Merge consecutive same-speaker segments; split on max_chars.
+
+        Offsets are character positions in the transcript text, which joins the segment texts with spaces.
+        """
         chunks = []
         chunk_num = 0
         buffer_speaker: str | None = None
         buffer_texts: List[str] = []
         buffer_start = 0
+        position = 0
 
-        def _flush(end_offset: int) -> None:
+        def _flush() -> None:
             nonlocal chunk_num
             if not buffer_texts:
                 return
@@ -60,19 +64,21 @@ class SegmentChunker:
             full_text = f"{prefix}{combined}"
             for piece in _simple_chunk(full_text, self.max_chars):
                 piece["chunk_id"] = f"chunk_{chunk_num:03d}"
-                piece["start_offset"] = buffer_start
-                piece["end_offset"] = end_offset
+                piece["start_offset"] += buffer_start
+                piece["end_offset"] += buffer_start
                 chunks.append(piece)
                 chunk_num += 1
 
-        for i, seg in enumerate(segments):
-            if seg.speaker != buffer_speaker or (sum(len(t) for t in buffer_texts) + len(seg.text) > self.max_chars):
-                _flush(i)
+        for seg in segments:
+            joined_length = sum(len(t) + 1 for t in buffer_texts) + len(seg.text)
+            if seg.speaker != buffer_speaker or joined_length > self.max_chars:
+                _flush()
                 buffer_speaker = seg.speaker
                 buffer_texts = [seg.text]
-                buffer_start = i
+                buffer_start = position
             else:
                 buffer_texts.append(seg.text)
+            position += len(seg.text) + 1
 
-        _flush(len(segments))
+        _flush()
         return chunks

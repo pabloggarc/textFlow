@@ -251,9 +251,11 @@ models-sync → build → up → doctor → smoke.
   los shards colgados.
 - `models-data:/models:ro` → `entities-worker` (`HF_HOME=/models/huggingface_cache`,
   GLiNER + DeBERTa), `whisper` (`MODEL_PATH=/models/whisper`), `docling`
-  (`DOCLING_SERVE_ARTIFACTS_PATH=/models/docling`) y `vllm-minicpm` (GPU overlay).
+  (`DOCLING_SERVE_ARTIFACTS_PATH=/models/docling`), y en el GPU overlay
+  `qwen-asr` (`ASR_MODEL_PATH`, `ALIGNER_MODEL_PATH`) y `vllm-minicpm`.
 - Layout dentro del volumen: `deberta-v3-small/`, `gliner-small-v2.1/`,
-  `whisper/`, `docling/`, `huggingface_cache/`, `minicpm-v-4.5/` (opcional, GPU).
+  `whisper/`, `docling/`, `huggingface_cache/`, y opcionales con GPU
+  `qwen3-asr-1.7b/`, `qwen3-forcedaligner-0.6b/` y `minicpm-v-4.5/`.
 - Los workers que hablan con backends en el HOST (embeddings, completion,
   inference, image-analyzer) requieren la red `docker_default` + `extra_hosts:
   host.docker.internal:host-gateway` — `backend`/`datastore` son `internal: true`.
@@ -313,12 +315,15 @@ Routing por extensión en el orchestrator (`cmd/orchestrator/main.go`): `.mp3/.w
 
 | Worker | Servicio externo | Endpoint |
 |--------|------------------|----------|
-| `audio-worker` | `whisper` (deploy/docker/whisper) | `POST /transcribe` (multipart `audio`+`language`) |
+| `audio-worker` | `whisper` (deploy/docker/whisper) | `POST /detect-language` (multipart `audio`) + `POST /transcribe` (multipart `audio`+`language`) |
+| `audio-worker` | `qwen-asr` (deploy/docker/qwen-asr, solo GPU overlay) | `POST /transcribe` (mismo contrato que whisper) para `zh`/`yue` |
 | `image-worker` | `image-analyzer` (deploy/docker/image-analyzer) | `POST /analyze` (OCR) + `POST /describe` (`full` only) |
 
 **image-analyzer** (micro-servicio propio, `deploy/docker/image-analyzer/app/main.py`): FastAPI con dos capacidades separadas: `POST /analyze` (OCR del texto visible) y `POST /describe` (descripción semántica, solo para `profile=full`). Hace resize con Pillow (spec 5.1, `MAX_IMAGE_DIM`) y cachea por SHA256 en Redis (clave `image:{hash}` / `image:describe:{hash}`, TTL `CACHE_TTL_SECONDS`). Los backends LLM son **OpenAI-compatible** (`/v1/chat/completions`): `OCR_BASE_URL`/`OCR_MODEL` para OCR y `IMAGE_BASE_URL`/`IMAGE_MODEL` para descripción (si están vacíos, usa el backend OCR). Requiere la red `docker_default` para alcanzar `host.docker.internal` (las redes `internal: true` no tienen salida al host).
 
-**whisper** (deploy/docker/whisper/app/main.py): FastAPI + faster-whisper, con `vad_filter=True` (spec 5.2, VAD integrado). Modelo montado desde el volumen `models-data` (`MODEL_PATH=/models/whisper`, estructura HF cache). **La diarización NO está implementada** — el campo `diarize` se acepta pero se ignora; es feature futura (ver `docs/API.md` §4b).
+**whisper** (deploy/docker/whisper/app/main.py): FastAPI + faster-whisper (large-v3-turbo), con `vad_filter=True` (spec 5.2, VAD integrado). Modelo montado desde el volumen `models-data` (`MODEL_PATH=/models/whisper`, estructura HF cache). **La diarización NO está implementada** — el campo `diarize` se acepta en la API pero no llega a whisper; es feature futura (ver `docs/API.md` §4b).
+
+**Flujo de transcripción** (`cmd/audio-worker/transcription.py`): idioma de la petición (`language`) o detectado con `POST /detect-language`; `zh`/`yue` van a `qwen-asr` si existe `QWEN_URLS` (solo GPU overlay), el resto a whisper (ver `docs/API.md` §4c). `whisper` y `audio-worker` se despliegan juntos. Con `vllm-minicpm` al 85 % de la GPU, `qwen-asr` no cabe en una sola L40 (ver `docs/GPU.md`).
 
 ### Regla `image_replaces_extraction` (completion-worker)
 
