@@ -20,6 +20,7 @@ class Segment(BaseModel):
 class TranscribeResponse(BaseModel):
     language: str = Field(..., description="Detected language")
     duration: float = Field(..., description="Audio duration in seconds")
+    model: str = Field(..., description="Model that transcribed the audio")
     segments: List[Segment]
     text: str = Field(..., description="Full transcription text")
 

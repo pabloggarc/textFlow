@@ -38,6 +38,7 @@ def test_transcribe_without_words_keeps_the_response(model):
     assert response.json() == {
         "language": "es",
         "duration": 2.0,
+        "model": "faster-whisper-large-v3-turbo",
         "segments": [{"id": 0, "start": 0.5, "end": 1.4, "text": "Buenas tardes.", "avg_logprob": -0.2}],
         "text": "Buenas tardes.",
     }

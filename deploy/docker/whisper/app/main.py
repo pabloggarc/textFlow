@@ -18,6 +18,7 @@ DEVICE = os.getenv("DEVICE", "cpu")
 COMPUTE_TYPE = os.getenv("COMPUTE_TYPE", "int8")
 MODEL_SIZE = os.getenv("MODEL_SIZE", "dropbox-dash/faster-whisper-large-v3-turbo")
 MODEL_PATH = os.getenv("MODEL_PATH", "/models")
+MODEL_NAME = os.path.basename(MODEL_SIZE.rstrip("/"))
 VAD_OPTIONS = VadOptions(min_silence_duration_ms=500)
 
 app = FastAPI(title="textFlow Whisper", version="1.0.0")
@@ -110,6 +111,7 @@ async def transcribe(
             return TranscribeResponse(
                 language=info.language or "unknown",
                 duration=info.duration or 0.0,
+                model=MODEL_NAME,
                 segments=segments_list,
                 text=" ".join(full_text_parts),
             )

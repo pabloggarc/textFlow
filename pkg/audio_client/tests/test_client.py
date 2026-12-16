@@ -80,6 +80,7 @@ class TestTranscriptionClientPool:
             "text": "Hola mundo",
             "language": "es",
             "duration": 5.5,
+            "model": "faster-whisper-large-v3-turbo",
             "segments": [
                 {"start": 0.0, "end": 2.0, "text": "Hola"},
                 {"start": 2.1, "end": 5.5, "text": "mundo"},
@@ -99,6 +100,7 @@ class TestTranscriptionClientPool:
         assert result.text == "Hola mundo"
         assert result.language == "es"
         assert result.duration_seconds == 5.5
+        assert result.model == "faster-whisper-large-v3-turbo"
         assert len(result.segments) == 2
         assert result.segments[0].words is None
         assert mock_post.call_args.kwargs["data"] == {"language": "es"}
@@ -228,6 +230,7 @@ class TestTranscriptionClientPool:
 
         assert result.text == "Simple transcription"
         assert result.segments is None
+        assert result.model is None
 
     def test_timeout_config(self):
         """Test timeout is read from env."""

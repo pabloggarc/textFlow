@@ -39,6 +39,7 @@ def test_transcribe_returns_the_whisper_contract(client, monkeypatch):
     assert response.json() == {
         "language": "zh",
         "duration": 2.0,
+        "model": "qwen3-asr-1.7b",
         "segments": [
             {"id": 0, "start": 0.0, "end": 0.4, "text": "你好。", "avg_logprob": 0.0},
             {"id": 1, "start": 0.4, "end": 0.8, "text": "再见。", "avg_logprob": 0.0},

@@ -11,6 +11,7 @@ class Turn(BaseModel):
 
 class DiarizeResponse(BaseModel):
     duration: float = Field(..., description="Audio duration in seconds")
+    model: str = Field(..., description="Model that diarized the audio")
     turns: List[Turn] = Field(..., description="Speaker turns sorted by start; they overlap when people talk at once")
 
 

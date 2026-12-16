@@ -29,4 +29,5 @@ class TranscriptionResult:
     text: str
     language: Optional[str] = None
     duration_seconds: Optional[float] = None
+    model: Optional[str] = None
     segments: Optional[list[AudioSegment]] = None

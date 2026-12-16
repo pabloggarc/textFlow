@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 DEVICE = os.getenv("DEVICE", "cuda")
 DTYPE = os.getenv("DTYPE", "float32")
 MODEL_PATH = os.getenv("MODEL_PATH", "/models/nemotron-3-diarization")
+MODEL_NAME = os.path.basename(MODEL_PATH.rstrip("/"))
 THRESHOLD = float(os.getenv("THRESHOLD", "0.5"))
 SAMPLE_RATE = 16000
 
@@ -81,6 +82,7 @@ def diarize(audio: UploadFile = File(..., description="Audio file")):
 
         return DiarizeResponse(
             duration=len(samples) / SAMPLE_RATE,
+            model=MODEL_NAME,
             turns=label_turns((segment["Start"], segment["End"], segment["Speaker"]) for segment in segments),
         )
 

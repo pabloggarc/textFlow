@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 DEVICE = os.getenv("DEVICE", "cuda")
 MODEL_PATH = os.getenv("MODEL_PATH", "/models/pyannote-community-1")
+MODEL_NAME = os.path.basename(MODEL_PATH.rstrip("/"))
 SAMPLE_RATE = 16000
 
 app = FastAPI(title="textFlow pyannote diarization", version="1.0.0")
@@ -82,7 +83,7 @@ def diarize(
         with _lock:
             segments = diarize_samples(samples, num_speakers)
 
-        return DiarizeResponse(duration=len(samples) / SAMPLE_RATE, turns=label_turns(segments))
+        return DiarizeResponse(duration=len(samples) / SAMPLE_RATE, model=MODEL_NAME, turns=label_turns(segments))
 
     except Exception as e:
         logger.error(f"Diarization failed: {e}", exc_info=True)

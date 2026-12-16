@@ -135,6 +135,7 @@ class TranscriptionClientPool:
             text=result.get("text", ""),
             language=result.get("language"),
             duration_seconds=result.get("duration"),
+            model=result.get("model"),
             segments=segments,
         )
 

@@ -67,6 +67,7 @@ def test_diarize_returns_sorted_turns_named_by_first_appearance(client, monkeypa
     assert response.status_code == 200
     assert response.json() == {
         "duration": 5.0,
+        "model": "nemotron-3-diarization",
         "turns": [
             {"start": 0.5, "end": 2.2, "speaker": "int1"},
             {"start": 2.0, "end": 3.5, "speaker": "int2"},
@@ -86,7 +87,7 @@ def test_diarize_without_speech_returns_no_turns(client, monkeypatch):
     response = post(client)
 
     assert response.status_code == 200
-    assert response.json() == {"duration": 5.0, "turns": []}
+    assert response.json() == {"duration": 5.0, "model": "nemotron-3-diarization", "turns": []}
 
 
 def test_diarize_failure_returns_500(client, monkeypatch):

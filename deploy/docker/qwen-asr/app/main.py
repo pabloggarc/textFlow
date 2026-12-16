@@ -21,6 +21,7 @@ DEVICE = os.getenv("DEVICE", "cuda")
 DTYPE = os.getenv("DTYPE", "bfloat16")
 ASR_MODEL_PATH = os.getenv("ASR_MODEL_PATH", "/models/qwen3-asr-1.7b")
 ALIGNER_MODEL_PATH = os.getenv("ALIGNER_MODEL_PATH", "/models/qwen3-forcedaligner-0.6b")
+ASR_MODEL_NAME = os.path.basename(ASR_MODEL_PATH.rstrip("/"))
 CHUNK_SECONDS = float(os.getenv("CHUNK_SECONDS", "30"))
 BATCH_SIZE = int(os.getenv("BATCH_SIZE", "8"))
 MAX_NEW_TOKENS = int(os.getenv("MAX_NEW_TOKENS", "2048"))
@@ -125,6 +126,7 @@ def transcribe(
         return TranscribeResponse(
             language=language or LANGUAGE_CODES.get(result.language.split(",")[0], "unknown"),
             duration=len(samples) / SAMPLE_RATE,
+            model=ASR_MODEL_NAME,
             segments=segments,
             text=" ".join(segment.text for segment in segments),
         )
