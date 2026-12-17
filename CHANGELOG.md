@@ -55,6 +55,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 - whisper responde a `GET /health` mientras transcribe (antes no atendía nada y el
   healthcheck de Docker fallaba con audios largos); sigue atendiendo las
   transcripciones de una en una.
+- `make package` guarda también las imágenes del overlay de GPU con el que arranca
+  `install.sh`: faltaban `qwen-asr`, `vllm-minicpm` y docling con CUDA.
 - `docs/API.md` sincronizada con el código: nombres de evento SSE, campos inexistentes
   (`results_url`, `error_detail`, `detail`), estados de job, tipos de fichero aceptados,
   `DELETE /v1/documents/{id}` que no estaba documentado, tabla de errores y nombres de
