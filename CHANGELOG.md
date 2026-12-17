@@ -15,9 +15,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/lang/es/).
   (`zh`, `yue`), solo con `docker-compose.gpu.yml`. Descarga con
   `MODELS=qwen-asr make setup-models`.
 - whisper en GPU con `docker-compose.gpu.yml` (imagen con `CUDA=true`, cuBLAS 12.8).
-- Diarización de audio con `diarize=true`, solo con `docker-compose.gpu.yml`: servicios
-  `nemotron` (Nemotron 3 Diarization, hasta 8 hablantes) y `pyannote` (community-1, con
-  `num_speakers` mayor que 8). Si el diarizador no está desplegado o falla, falla el trabajo.
+- Diarización de audio con `diarize=true`: servicios `nemotron` (Nemotron 3 Diarization,
+  hasta 8 hablantes) y `pyannote` (community-1, con `num_speakers` mayor que 8), en CPU en
+  el compose base y en GPU con `docker-compose.gpu.yml` (imágenes con `CUDA=true`). Si el
+  diarizador no está desplegado o falla, falla el trabajo.
 - Campo opcional `num_speakers` en `POST /v1/documents/upload` (y `--num-speakers` en
   `tools/client`). Sin `diarize=true` o si no es un entero ≥ 1, `400 invalid_num_speakers`.
 - JSON de audio: `metadata_audio` con `asr_model`, `diarization_model` y `speakers`

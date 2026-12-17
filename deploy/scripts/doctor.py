@@ -61,10 +61,10 @@ PYANNOTE_FILES = (
     "pyannote-community-1/segmentation/pytorch_model.bin",
     "pyannote-community-1/embedding/pytorch_model.bin",
 )
-GPU_MODELS = {
+OPTIONAL_MODELS = {
     "qwen-asr": (QWEN_FILES, "solo chino con GPU"),
-    "nemotron": (NEMOTRON_FILES, "solo diarización con GPU"),
-    "pyannote": (PYANNOTE_FILES, "solo diarización de más de 8 hablantes con GPU"),
+    "nemotron": (NEMOTRON_FILES, "solo diarización"),
+    "pyannote": (PYANNOTE_FILES, "solo diarización de más de 8 hablantes"),
 }
 
 # id del check -> hint accionable
@@ -79,7 +79,7 @@ HINTS = {
     "deberta": "make setup-models 'gliner' también arma models/deberta-v3-small/",
     "whisper": "make setup-models y elige 'whisper' (solo lo necesitas para audio)",
     "qwen-asr": "make setup-models y elige 'qwen-asr' (solo para chino con GPU)",
-    "nemotron": "make setup-models y elige 'nemotron' (solo para diarizar con GPU)",
+    "nemotron": "make setup-models y elige 'nemotron' (solo para diarizar)",
     "pyannote": "HF_TOKEN=<token> make setup-models y elige 'pyannote' (acceso restringido: acepta\n"
                 "  sus condiciones en Hugging Face; solo para más de 8 hablantes)",
     "docling": "make setup-models y elige 'docling' (extrae artefactos de la imagen)",
@@ -150,7 +150,7 @@ def check_staging(staging: Path) -> list[str]:
               / "snapshots").glob("*/model.bin")
     if not next(wh_bin, None):
         problems.append("whisper: sin model.bin en models/whisper (warn: solo audio)")
-    for cid, (files, use) in GPU_MODELS.items():
+    for cid, (files, use) in OPTIONAL_MODELS.items():
         absent = [f for f in files if not (staging / f).is_file()]
         if absent:
             problems.append(f"{cid}: falta {', '.join(absent)} (warn: {use})")

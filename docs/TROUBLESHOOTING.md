@@ -29,8 +29,9 @@
 - **`400 invalid_language` al subir.** `language` no es uno de los códigos que admite faster-whisper (`es`, `ru`, `zh`…). Sin `language`, el idioma se detecta.
 - **Timeouts con varios audios largos.** `whisper`, `qwen-asr`, `nemotron` y `pyannote` atienden de una en una y la espera cuenta para su `*_TIMEOUT`. Pon `PREFETCH_COUNT=1` en el audio-worker para que esperen en RabbitMQ.
 - **`400 invalid_num_speakers` al subir.** `num_speakers` debe ser un entero ≥ 1 y solo se admite con `diarize=true`.
-- **Con `diarize=true` el trabajo falla con `… needs nemotron, which is not deployed (NEMOTRON_URLS is not set)`.** La diarización solo existe con `docker-compose.gpu.yml`, que define `nemotron` y `pyannote` y sus `*_URLS`. Sin GPU, sube el audio sin `diarize`.
-- **Con `num_speakers` > 8 el trabajo falla con `… needs pyannote, which is not deployed`.** Despliega `pyannote` (overlay GPU) y su modelo (`HF_TOKEN=<token> MODELS=pyannote make setup-models` + `make models-sync`), o no pases `num_speakers` (Nemotron encuentra hasta 8 hablantes).
+- **Con `diarize=true` el trabajo falla con `… needs nemotron, which is not deployed (NEMOTRON_URLS is not set)`.** El audio-worker no tiene `NEMOTRON_URLS`: despliega con `deploy/docker/docker-compose.yml`, que define `nemotron` y `pyannote` y sus `*_URLS`.
+- **Con `num_speakers` > 8 el trabajo falla con `… needs pyannote, which is not deployed`.** Despliega `pyannote` y su modelo (`HF_TOKEN=<token> MODELS=pyannote make setup-models` + `make models-sync`), o no pases `num_speakers` (Nemotron encuentra hasta 8 hablantes).
+- **Timeout de pyannote en CPU.** Sin GPU, pyannote tarda lo que dura el audio, y hasta el doble mientras whisper transcribe a la vez; `PYANNOTE_TIMEOUT` es de 300 s: súbelo (p. ej. `1800`) para audios de más de un par de minutos con `num_speakers` > 8.
 - **`The diarization found no speech in a transcript with words`.** El diarizador no encontró voz en un audio en el que el motor sí transcribió palabras (audio muy corto o casi sin voz). Repite sin `diarize`.
 - **`pyannote: acceso restringido` al descargar.** Acepta las condiciones de `pyannote/speaker-diarization-community-1` en Hugging Face y repite con `HF_TOKEN` en el entorno.
 

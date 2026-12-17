@@ -1,7 +1,9 @@
 FROM python:3.12-slim
 
+ARG CUDA=false
+
 ENV PYTHONUNBUFFERED=1 \
-    DEVICE=cuda \
+    DEVICE=cpu \
     MODEL_PATH=/models/pyannote-community-1 \
     PORT=8080 \
     HF_HUB_OFFLINE=1 \
@@ -14,7 +16,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY requirements-torch.txt requirements.txt ./
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu128 -r requirements-torch.txt \
+RUN if [ "$CUDA" = "true" ]; then TORCH_INDEX=cu128; else TORCH_INDEX=cpu; fi \
+    && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/$TORCH_INDEX -r requirements-torch.txt \
     && pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app

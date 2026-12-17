@@ -156,7 +156,7 @@ curl -X POST http://localhost:8080/v1/documents/process \
 | **Documents** | `.pdf`, `.txt`, `.doc`, `.docx`, `.ppt`, `.pptx` | 10 MB | Text extraction via Docling |
 | **Spreadsheets** | `.xls`, `.xlsx`, `.csv`, `.json` | 5 MB | Flattened to text with max 2,000 rows |
 | **Images** | `.jpg`, `.jpeg`, `.png` | 10 MB | Analysis via Multimodal LLM |
-| **Audio** | `.mp3`, `.wav`, `.m4a`, `.ogg` | 500 MB | Language detection + transcription: Whisper, or Qwen3-ASR for Chinese on GPU. Optional speaker diarization on GPU (`diarize=true`) |
+| **Audio** | `.mp3`, `.wav`, `.m4a`, `.ogg` | 500 MB | Language detection + transcription: Whisper, or Qwen3-ASR for Chinese on GPU. Optional speaker diarization (`diarize=true`) |
 
 **Request:**
 ```
@@ -193,7 +193,7 @@ https://example.com/webhook
    - Only those two names are accepted. Anything else is dropped with a warning and an
      `invalid_features_total{reason="unknown_feature"}` metric; an empty or whitespace-only
      entry is ignored. There is no separate cap on how many features a request may list.
-- `diarize` (boolean, optional): **Audio files only.** `true`, `1` or `yes` turns on speaker diarization: each segment and chunk of the transcript gets its speakers (`int1`, `int2`…). Needs the diarization services of the GPU overlay; if the diarizer is not deployed or fails, the job fails. Default: `false`. Ignored for non-audio files. See **§4b Speaker diarization**.
+- `diarize` (boolean, optional): **Audio files only.** `true`, `1` or `yes` turns on speaker diarization: each segment and chunk of the transcript gets its speakers (`int1`, `int2`…). Needs the `nemotron` service (and `pyannote` for more than 8 speakers); if the diarizer is not deployed or fails, the job fails. Default: `false`. Ignored for non-audio files. See **§4b Speaker diarization**.
 - `num_speakers` (integer, optional): **Audio files only, and only with `diarize=true`.** Expected number of speakers, a whole number of at least 1. Up to 8 it is ignored (Nemotron finds the speakers on its own); above 8 the audio is diarized with pyannote and that number. A value that is not a whole number ≥ 1, or any value without `diarize=true`, is rejected with `400 invalid_num_speakers` (validated for every upload, used only for audio).
 - `language` (string, optional): **Audio files only.** Language code of the audio (`es`, `ru`, `zh`…), trimmed and lower-cased. It must be one of the 100 codes supported by faster-whisper, otherwise the upload is rejected with `400 invalid_language` (validated for every upload, used only for audio). When omitted, the audio-worker detects the language with whisper. See **§4c Language and transcription engine**.
 - `notify_webhook` (string, optional): Webhook URL to notify when job completes. If not provided, uses `WEBHOOK_URL` from server config.
@@ -248,7 +248,7 @@ curl -X POST http://localhost:8080/v1/documents/upload \
   -F "language=es"
 ```
 
-**Upload audio with speaker diarization (requires the GPU overlay):**
+**Upload audio with speaker diarization:**
 ```bash
 curl -X POST http://localhost:8080/v1/documents/upload \
   -F "file=@meeting_recording.mp3" \
@@ -583,7 +583,7 @@ ia_text_invalid_features_total{reason="duplicate"} 3
 
 ### 4b. Speaker diarization
 
-**Overview:** with `diarize=true` the audio-worker transcribes and diarizes the audio at the same time, gives each transcribed word to a speaker and rebuilds the segments so that each one belongs to a single speaker. The diarization services only exist in `docker-compose.gpu.yml`.
+**Overview:** with `diarize=true` the audio-worker transcribes and diarizes the audio at the same time, gives each transcribed word to a speaker and rebuilds the segments so that each one belongs to a single speaker. The diarization services run on CPU in the base Compose stack and on GPU with `docker-compose.gpu.yml`. On CPU, Nemotron takes about 1/25 of the audio length, but pyannote takes about as long as the audio, and up to twice as long while whisper transcribes on the same CPU: raise `PYANNOTE_TIMEOUT` (default 300 s) for audios of more than a couple of minutes.
 
 1. Diarizer: Nemotron 3 Diarization (`nemotron` service), which finds the number of speakers on its own and handles up to 8. With `num_speakers` above 8, pyannote community-1 (`pyannote` service) with that number. The worker checks that the diarizer is deployed (`NEMOTRON_URLS` / `PYANNOTE_URLS`) before transcribing; if it is not, the job fails without calling the transcription engine.
 2. Transcription and diarization run in parallel. The engine returns word timestamps (`word_timestamps=true` in `/transcribe`). If either service fails, the job fails: there is no fallback to a transcript without speakers.
@@ -916,8 +916,8 @@ The orchestrator depends on external services for different processing stages. A
 | **Docling** | Document extraction | PDF, DOCX, PPTX, images | Extracted text, chunks, markdown | HTTP service; handles Documents category |
 | **Whisper** | Language detection + audio transcription | MP3, WAV, M4A, OGG, FLAC | Language; transcript text (VAD applied), with word timestamps on request | Runs as the `whisper` service in this repo; handles Audio category |
 | **Qwen3-ASR** (GPU only) | Chinese transcription | Audio decoded with ffmpeg | Same contract as Whisper | Runs as the `qwen-asr` service with `docker-compose.gpu.yml` |
-| **Nemotron 3 Diarization** (GPU only) | Speaker diarization, up to 8 speakers | Audio decoded with ffmpeg | Speaker turns | Runs as the `nemotron` service with `docker-compose.gpu.yml`; only with `diarize=true` |
-| **pyannote community-1** (GPU only) | Speaker diarization with more than 8 speakers | Audio decoded with ffmpeg + number of speakers | Speaker turns | Runs as the `pyannote` service with `docker-compose.gpu.yml`; only with `num_speakers` > 8 |
+| **Nemotron 3 Diarization** | Speaker diarization, up to 8 speakers | Audio decoded with ffmpeg | Speaker turns | Runs as the `nemotron` service (CPU, or GPU with `docker-compose.gpu.yml`); only with `diarize=true` |
+| **pyannote community-1** | Speaker diarization with more than 8 speakers | Audio decoded with ffmpeg + number of speakers | Speaker turns | Runs as the `pyannote` service (CPU, or GPU with `docker-compose.gpu.yml`); only with `num_speakers` > 8 |
 | **image-analyzer** (Multimodal LLM) | Image OCR + optional description | JPG, PNG, WEBP, BMP | OCR text (`/analyze`); semantic description (`/describe`, `full` only) | OpenAI-compatible vision LLM; runs as image-analyzer service; handles Images category |
 | **BAAI/bge-m3** | Text embedding generation | Text chunks | 1024-dimensional vectors | Remote `POST /v1/embeddings` backend (`EMBEDDINGS_BASE_URL`); air-gapped compatible |
 | **GLiNER** | Named entity recognition | Text | Entity spans with labels and confidence | NER model; runs in entities-worker; air-gapped compatible; offline-critical |
@@ -1858,7 +1858,7 @@ func decompressEmbeddings(encoded string) ([]float32, error) {
 
 ### 2026-12 — Speaker diarization
 
-- `diarize` is implemented (GPU overlay): Nemotron 3 Diarization, or pyannote community-1
+- `diarize` is implemented on CPU and GPU: Nemotron 3 Diarization, or pyannote community-1
   with `num_speakers` above 8. New `num_speakers` upload field and `invalid_num_speakers` error.
 - `metadata_audio` gains `asr_model`, `diarization_model` and `speakers`; `audio_segments` gain
   `start_offset`, `end_offset` and `speaker`; audio chunks gain `start`, `end` and `speakers`.

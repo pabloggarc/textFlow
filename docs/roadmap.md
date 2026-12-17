@@ -26,8 +26,10 @@ not published here.
 
 These are deliberate current boundaries, not hidden defects:
 
-- **Speaker diarization needs a GPU.** `diarize=true` only works with the GPU
-  overlay (Nemotron, and pyannote above 8 speakers); without it the job fails.
+- **Speaker diarization with more than 8 speakers is slow on CPU.** Without a
+  GPU, pyannote takes about as long as the audio, or twice as long while
+  whisper transcribes on the same CPU; Nemotron (up to 8 speakers) is fast on
+  CPU too.
 - **Reference GPU deployment is optional.** The base Compose stack is
   CPU-only; GPU acceleration requires the provided overlay.
 - **Adaptive inference flow control is opt-in**

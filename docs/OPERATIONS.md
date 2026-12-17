@@ -41,7 +41,7 @@ manda el chino a `qwen-asr` si está desplegado. Al actualizar:
 ### Audio: diarización
 
 Con `diarize=true`, el audio-worker diariza con `nemotron` o, con `num_speakers` > 8,
-con `pyannote` (los dos solo en `docker-compose.gpu.yml`). Al actualizar:
+con `pyannote` (en CPU, o en GPU con `docker-compose.gpu.yml`). Al actualizar:
 
 1. Modelos: `MODELS="nemotron" make setup-models`; para pyannote, acepta sus
    condiciones en Hugging Face y `HF_TOKEN=<token de lectura> MODELS="pyannote" make setup-models`.

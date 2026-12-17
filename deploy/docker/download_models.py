@@ -49,8 +49,8 @@ CATALOG = {
     "whisper": f"Audio faster-whisper-large-v3-turbo — {WHISPER_REPO} (~1.6GB)",
     "qwen-asr": "Audio en chino con GPU — Qwen/Qwen3-ASR-1.7B (~4.7GB) y su alineador "
     "Qwen/Qwen3-ForcedAligner-0.6B (~1.8GB)",
-    "nemotron": "Diarización con GPU — nvidia/Nemotron-3-Diarization (~400MB)",
-    "pyannote": "Diarización de más de 8 hablantes con GPU — pyannote/speaker-diarization-community-1 "
+    "nemotron": "Diarización — nvidia/Nemotron-3-Diarization (~400MB)",
+    "pyannote": "Diarización de más de 8 hablantes — pyannote/speaker-diarization-community-1 "
     "(~33MB; acceso restringido: exige HF_TOKEN)",
     "docling": "Artefactos del docling-serve ~900MB (vía docker desde imagen)",
 }

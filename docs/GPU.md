@@ -24,7 +24,7 @@ docker compose -f deploy/docker/docker-compose.yml \
 
 `docker-compose.gpu.yml` activa `runtime: nvidia` + `DOCLING_DEVICE=cuda`
 en el servicio `docling` y `*_DEVICE=cuda` en workers que lo soportan,
-construye `whisper` con CUDA y añade los servicios `qwen-asr`, `nemotron` y `pyannote`.
+construye `whisper`, `nemotron` y `pyannote` con CUDA y añade el servicio `qwen-asr`.
 
 ### Camino host-specific — workaround nvidia-uvm en este host
 
@@ -95,9 +95,11 @@ paralelo); Docling controla su page batching interno — dos niveles distintos.
   etiqueta de imagen: al pasar de una a otra, reconstruye `whisper`.
 - `qwen-asr` (solo en el overlay): Qwen3-ASR-1.7B + alineador en `bfloat16`.
   El audio-worker le manda el chino (`zh`, `yue`); el resto de idiomas va a whisper.
-- `nemotron` y `pyannote` (solo en el overlay): diarización con `diarize=true`,
-  Nemotron 3 en `float32` y pyannote solo con `num_speakers` > 8. Corren a la
-  vez que la transcripción.
+- `nemotron` y `pyannote`: diarización con `diarize=true`, Nemotron 3 en `float32`
+  y pyannote solo con `num_speakers` > 8. Corren a la vez que la transcripción.
+  Como whisper, el overlay los construye con `CUDA=true` (torch cu128) y fija
+  `DEVICE=cuda`; sin él corren en CPU. CPU y GPU comparten etiqueta de imagen:
+  al cambiar, reconstruye.
 
 Medido en una L40:
 

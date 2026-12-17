@@ -507,7 +507,7 @@ func printUsage() {
 	fmt.Println("  -w, --webhook <url>         Webhook URL for job completion notification")
 	fmt.Println("  --webhook-secret <secret>   Secret for webhook signature verification")
 	fmt.Println("  -p, --profile <rag|full>   Processing profile (default: full)")
-	fmt.Println("  --diarize                  Enable speaker diarization for audio files (needs the GPU overlay)")
+	fmt.Println("  --diarize                  Enable speaker diarization for audio files")
 	fmt.Println("  --language <code>          Language of an audio file (es, ru, zh...); detected if omitted")
 	fmt.Println("  --num-speakers <n>         Number of speakers of an audio file (needs --diarize); found if omitted")
 	fmt.Println("  --sse                      Use SSE streaming instead of polling")

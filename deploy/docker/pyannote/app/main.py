@@ -16,7 +16,7 @@ from app.models import DiarizeResponse, HealthResponse, Turn
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
-DEVICE = os.getenv("DEVICE", "cuda")
+DEVICE = os.getenv("DEVICE", "cpu")
 MODEL_PATH = os.getenv("MODEL_PATH", "/models/pyannote-community-1")
 MODEL_NAME = os.path.basename(MODEL_PATH.rstrip("/"))
 SAMPLE_RATE = 16000

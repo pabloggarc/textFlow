@@ -16,7 +16,7 @@ from app.models import DiarizeResponse, HealthResponse, Turn
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
-DEVICE = os.getenv("DEVICE", "cuda")
+DEVICE = os.getenv("DEVICE", "cpu")
 DTYPE = os.getenv("DTYPE", "float32")
 MODEL_PATH = os.getenv("MODEL_PATH", "/models/nemotron-3-diarization")
 MODEL_NAME = os.path.basename(MODEL_PATH.rstrip("/"))
