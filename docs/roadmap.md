@@ -26,8 +26,8 @@ not published here.
 
 These are deliberate current boundaries, not hidden defects:
 
-- **Speaker diarization is not implemented.** The audio API accepts a
-  `diarize` field but ignores it.
+- **Speaker diarization needs a GPU.** `diarize=true` only works with the GPU
+  overlay (Nemotron, and pyannote above 8 speakers); without it the job fails.
 - **Reference GPU deployment is optional.** The base Compose stack is
   CPU-only; GPU acceleration requires the provided overlay.
 - **Adaptive inference flow control is opt-in**
@@ -46,8 +46,8 @@ These are deliberate current boundaries, not hidden defects:
 
 - Validate adaptive concurrency and visual extraction against real GPU
   serving, then decide whether their defaults change.
-- Complete the multimodal pipeline where it is still partial: diarization and
-  richer media metadata.
+- Complete the multimodal pipeline where it is still partial: richer media
+  metadata.
 - Keep model acquisition and bundle generation reproducible as upstream
   projects move.
 - Improve operability: clearer failure modes, queue back-pressure and
