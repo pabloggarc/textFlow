@@ -52,6 +52,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/lang/es/).
   sobrantes partidos a media palabra.
 - El cliente de audio no reintenta un `ReadTimeout`: whisper seguía transcribiendo
   y cada reintento repetía el trabajo.
+- whisper responde a `GET /health` mientras transcribe (antes no atendía nada y el
+  healthcheck de Docker fallaba con audios largos); sigue atendiendo las
+  transcripciones de una en una.
 - `docs/API.md` sincronizada con el código: nombres de evento SSE, campos inexistentes
   (`results_url`, `error_detail`, `detail`), estados de job, tipos de fichero aceptados,
   `DELETE /v1/documents/{id}` que no estaba documentado, tabla de errores y nombres de
