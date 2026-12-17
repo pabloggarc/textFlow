@@ -1391,23 +1391,7 @@ func downloadHandler(c *gin.Context) {
 		// Compress embeddings in chunks
 		chunks := make([]map[string]interface{}, len(results.Chunks))
 		for i, chunk := range results.Chunks {
-			chunkData := map[string]interface{}{
-				"chunk_id":     chunk.ChunkID,
-				"text":         chunk.Text,
-				"start_offset": chunk.StartOffset,
-				"end_offset":   chunk.EndOffset,
-			}
-
-			// Add optional fields if present
-			if chunk.TokenCount > 0 {
-				chunkData["token_count"] = chunk.TokenCount
-			}
-			if len(chunk.EntityIDs) > 0 {
-				chunkData["entity_ids"] = chunk.EntityIDs
-			}
-			if len(chunk.Inferences) > 0 {
-				chunkData["inferences"] = chunk.Inferences
-			}
+			chunkData := chunkFields(chunk)
 
 			if len(chunk.Embeddings) > 0 {
 				buf := new(bytes.Buffer)
@@ -1504,6 +1488,36 @@ func validateFeatures(featuresStr string) []string {
 	}
 
 	return validatedFeatures
+}
+
+// chunkFields returns the fields of a chunk in the default /download payload,
+// without its embeddings: optional fields only when present.
+func chunkFields(chunk models.Chunk) map[string]interface{} {
+	chunkData := map[string]interface{}{
+		"chunk_id":     chunk.ChunkID,
+		"text":         chunk.Text,
+		"start_offset": chunk.StartOffset,
+		"end_offset":   chunk.EndOffset,
+	}
+	if chunk.TokenCount > 0 {
+		chunkData["token_count"] = chunk.TokenCount
+	}
+	if chunk.Start != nil {
+		chunkData["start"] = *chunk.Start
+	}
+	if chunk.End != nil {
+		chunkData["end"] = *chunk.End
+	}
+	if len(chunk.Speakers) > 0 {
+		chunkData["speakers"] = chunk.Speakers
+	}
+	if len(chunk.EntityIDs) > 0 {
+		chunkData["entity_ids"] = chunk.EntityIDs
+	}
+	if len(chunk.Inferences) > 0 {
+		chunkData["inferences"] = chunk.Inferences
+	}
+	return chunkData
 }
 
 // buildCompressedResults assembles the default /download payload (gzip
