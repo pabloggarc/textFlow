@@ -186,6 +186,7 @@ type JobMessage struct {
 	ContentType     ContentType `json:"content_type,omitempty"`
 	Diarize         bool        `json:"diarize,omitempty"`
 	Language        string      `json:"language,omitempty"`
+	NumSpeakers     int         `json:"num_speakers,omitempty"`
 	Features        []string    `json:"features,omitempty"`
 	Profile         string      `json:"profile,omitempty"`
 	PipelineVersion string      `json:"pipeline_version,omitempty"`

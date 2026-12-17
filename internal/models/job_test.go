@@ -45,6 +45,24 @@ func TestJobMessageLanguageSerializes(t *testing.T) {
 	}
 }
 
+func TestJobMessageNumSpeakersSerializes(t *testing.T) {
+	data, err := json.Marshal(JobMessage{JobID: "job-4", Diarize: true, NumSpeakers: 12})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if string(data) != `{"job_id":"job-4","diarize":true,"num_speakers":12}` {
+		t.Fatalf("expected num_speakers in the message, got %s", data)
+	}
+
+	data, err = json.Marshal(JobMessage{JobID: "job-5", Diarize: true})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if string(data) != `{"job_id":"job-5","diarize":true}` {
+		t.Fatalf("expected no num_speakers without a number, got %s", data)
+	}
+}
+
 func TestJobResultsMediaFieldsSerialize(t *testing.T) {
 	desc := "a cat sitting on a mat"
 	in := JobResults{

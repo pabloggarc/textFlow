@@ -1071,6 +1071,17 @@ func uploadHandler(c *gin.Context) {
 		return
 	}
 
+	diarizeVal := strings.ToLower(c.PostForm("diarize"))
+	diarize := diarizeVal == "true" || diarizeVal == "1" || diarizeVal == "yes"
+	numSpeakers, err := models.NormalizeNumSpeakers(c.PostForm("num_speakers"), diarize)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, models.ErrorResponse{
+			Error:  "invalid_num_speakers",
+			Detail: err.Error(),
+		})
+		return
+	}
+
 	// Check spreadsheet size and row limits
 	if ext == ".csv" || ext == ".xls" || ext == ".xlsx" {
 		// Check file size
@@ -1275,9 +1286,9 @@ func uploadHandler(c *gin.Context) {
 
 	if ext == ".mp3" || ext == ".wav" || ext == ".m4a" || ext == ".ogg" {
 		jobMsg.ContentType = models.ContentTypeAudio
-		diarizeVal := c.PostForm("diarize")
-		jobMsg.Diarize = strings.ToLower(diarizeVal) == "true" || strings.ToLower(diarizeVal) == "1" || strings.ToLower(diarizeVal) == "yes"
+		jobMsg.Diarize = diarize
 		jobMsg.Language = language
+		jobMsg.NumSpeakers = numSpeakers
 		targetQueue = cfg.AudioQueue
 	} else if ext == ".jpg" || ext == ".jpeg" || ext == ".png" {
 		jobMsg.ContentType = models.ContentTypeImage
